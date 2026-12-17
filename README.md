@@ -1,7 +1,7 @@
 # OverlookCLI
 
 Read-only local Linux discovery for operators and agents. Python 3.10+,
-standard library at runtime. Release candidate 0.1.0rc1. See [installation and rollback](docs/install.md)
+standard library at runtime. Release candidate 0.1.0rc2. See [installation and rollback](docs/install.md)
 and [verification evidence](docs/verification.md). After installation use
 `overlook` in place of `python3 -m overlook` below. For source use run
 from a trusted checkout as an ordinary user.
@@ -18,7 +18,8 @@ printf '%s\n' example-app | python3 -m overlook -dj --containers-from -
 With no flags the CLI reads host information. Use -H for host, -c for tools,
 -d for Docker, --compose for project labels, -m for mounts and -s for systemd.
 Use -a for compact rows with shared column headers, -j for schema 1 JSON,
--M for fenced Markdown or omit the format for human output. Render accepts
+-M for fenced Markdown or omit the format for a human summary. The summary omits verbose fields such as IDs, ports
+and unit dependencies. Use JSON for the complete structured report. Render accepts
 a trusted JSON report from stdin without rediscovery.
 
 ## Profiles

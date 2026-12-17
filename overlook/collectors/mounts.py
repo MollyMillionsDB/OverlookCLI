@@ -48,7 +48,14 @@ def mounts(session, scope):
             name = container["name"]
             try:
                 view = namespaces(session, container)
-                for dest in container["destinations"]:
+                # A producer may mount a filesystem below a declared Docker bind.
+                # Preserve even stale devices that have no matching host candidate.
+                destinations = set(container["destinations"])
+                nested = {r["target"] for r in view
+                          if r["type"].startswith(("fuse", "nfs"))
+                          and any(r["target"].startswith(d.rstrip("/") + "/")
+                                  for d in destinations)}
+                for dest in sorted(destinations | nested):
                     matches = [r for r in view if r["target"] == dest]
                     if not matches:
                         rows.append(dict(namespace=name, target=dest, present=False))

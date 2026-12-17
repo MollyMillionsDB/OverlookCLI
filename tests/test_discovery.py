@@ -56,6 +56,20 @@ class Discovery(unittest.TestCase):
         self.assertNotIn("health", report["results"]["docker"]["data"][0])
         self.assertEqual(report["results"]["docker"]["data"][0]["restarts"], 0)
 
+    def test_nested_producer(self):
+        child = VIEW.replace("/data", "/data/reader")
+        stale = VIEW.replace("/data", "/data/stale").replace("0:2", "0:9")
+        other = VIEW.replace("/data", "/database/unrelated")
+        report = self.request(VIEW + child + stale + other)
+        rows = report["results"]["mounts"]["data"]
+        self.assertEqual([r["target"] for r in rows[2:]], ["/data", "/data/reader", "/data/stale"])
+        self.assertEqual(rows[-2]["host_candidates"], ["/mnt/example"])
+        self.assertEqual(rows[-1]["host_candidates"], [])
+        human = render(report, None)
+        self.assertIn("example-app:/data/reader", human)
+        self.assertIn("restarts=0", human)
+        self.assertNotIn("scope=", human)
+
     def test_wrong_device(self):
         rows = self.request(VIEW.replace("0:2", "0:9"))["results"]["mounts"]["data"]
         self.assertEqual(rows[-1]["host_candidates"], [])

@@ -18,7 +18,9 @@ Collection time is UTC. Observations across collectors are not atomic.
 Read device, mount root, type, flags and namespace together. Host candidates
 share a device and can include unrelated subdirectories. Compare expected
 roots and read-only flags separately. Autofs and stacked entries are retained.
-Container destinations come from Docker mounts. PID, ID and start time are
+Container destinations come from Docker mounts. Also report nested FUSE
+and NFS mounts under those destinations, including unmatched devices.
+An absent undeclared child cannot be inferred without an expected topology. PID, ID and start time are
 rechecked after reading the namespace. Discard changed observations and retry
 after stabilization. A mounted filesystem does not prove working I/O. No
 filesystem health decision, read probe or restart policy is executed.
