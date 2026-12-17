@@ -1,0 +1,169 @@
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from overlook import discover
+from overlook.api import plan
+from overlook.collectors.containers import FORMAT, FIELDS
+from overlook.core import Failure, Session, encode
+from overlook.render import render
+from overlook.__main__ import main
+
+HOST = ("1 0 0:1 / /mnt/example rw shared:1 - autofs none rw,password=CANARY\n"
+        "2 1 0:2 / /mnt/example rw - fuse.reader reader rw\n"
+        "3 0 0:3 / /mnt/other rw - nfs4 host:/volume rw\n")
+VIEW = "4 0 0:2 /sub /data ro - fuse.reader reader ro\n"
+
+
+def docker(pid=12, health=None):
+    data = dict(id="abc", name="/example-app", image="example:1", state="running",
+                pid=pid, started="now", restarts=0, policy="no", ports={},
+                project="example", service="app")
+    return "\t".join([encode(data.get(k)) for k in FIELDS] +
+                     [encode(health), '"bridge" ', '"/data" ']) + "\n"
+
+
+def runtime(*args):
+    if args[0] == "systemctl":
+        return "Id=example.service\nActiveState=active\nLoadState=loaded\nEnvironment=CANARY\n"
+    return docker() if FORMAT in args else "abc 12 now\n"
+
+
+class Discovery(unittest.TestCase):
+    def request(self, view=VIEW, host=HOST, run=runtime):
+        with patch("overlook.collectors.mounts.read", side_effect=[host, view]), \
+                patch.object(Session, "run", side_effect=run) as calls:
+            result = discover(profile="deployment", directory="profiles/examples")
+        self.calls = calls.call_args_list
+        return result
+
+    def test_namespace_and_reuse(self):
+        report = self.request()
+        self.assertEqual(report["collection"], "complete")
+        self.assertEqual(sum(FORMAT in c.args for c in self.calls), 1)
+        rows = report["results"]["mounts"]["data"]
+        self.assertEqual([x["type"] for x in rows], ["autofs", "fuse.reader", "fuse.reader"])
+        self.assertEqual(rows[-1]["host_candidates"], ["/mnt/example"])
+        self.assertTrue(rows[-1]["readonly"])
+        self.assertFalse(rows[0]["readonly"])
+        self.assertEqual(rows[-1]["root"], "/sub")
+        self.assertNotIn("health", report["results"]["docker"]["data"][0])
+        self.assertEqual(report["results"]["docker"]["data"][0]["restarts"], 0)
+
+    def test_wrong_device(self):
+        rows = self.request(VIEW.replace("0:2", "0:9"))["results"]["mounts"]["data"]
+        self.assertEqual(rows[-1]["host_candidates"], [])
+
+    def test_wrong_root_type_and_mode(self):
+        row = self.request(VIEW.replace("/sub", "/bad").replace(" ro ", " rw ")
+                           .replace("fuse.reader", "tmpfs"))["results"]["mounts"]["data"][-1]
+        self.assertEqual((row["root"], row["type"], row["readonly"]), ("/bad", "tmpfs", False))
+
+    def test_absence(self):
+        rows = self.request(VIEW.replace("/data", "/other"),
+                            HOST.replace("/mnt/example", "/different"))["results"]["mounts"]["data"]
+        self.assertEqual([r["present"] for r in rows], [False, False])
+
+    def test_pid_change(self):
+        report = self.request(run=lambda *a: runtime(*a).replace("abc 12 now", "abc 13 now"))
+        self.assertEqual(report["collection"], "partial")
+        result = report["results"]["mounts"]
+        self.assertEqual(result["diagnostics"][0]["reason"], "changed")
+        self.assertEqual(len(result["data"]), 2)
+
+    def test_stopped(self):
+        result = self.request(run=lambda *a: docker(0))["results"]["mounts"]
+        self.assertEqual(result["diagnostics"][0]["reason"], "stopped")
+
+    def test_denial(self):
+        report = self.request(run=PermissionError("CANARY"))
+        self.assertEqual(report["collection"], "partial")
+        self.assertEqual(report["results"]["docker"]["status"], "denied")
+        self.assertNotIn("CANARY", encode(report))
+
+    def test_bad_namespace(self):
+        self.assertEqual(self.request("bad")["collection"], "partial")
+
+    def test_renderers_and_secrets(self):
+        report = self.request()
+        for style in ("human", "json", "agent", "markdown"):
+            text = render(report, style)
+            self.assertNotIn("CANARY", text)
+            self.assertIn("example-app", text)
+        self.assertEqual(json.loads(render(report, "json")), report)
+        for field in (".Env", ".Log", ".Cmd", ".Args", ".State.Error"):
+            self.assertNotIn(field, FORMAT)
+
+    def test_unhealthy_observation_succeeds(self):
+        with patch.object(Session, "run", return_value=docker(health="unhealthy")):
+            result = discover(["docker"], containers=["app"])
+        self.assertEqual(result["collection"], "complete")
+        self.assertEqual(result["results"]["docker"]["data"][0]["health"], "unhealthy")
+
+    def test_empty(self):
+        with patch.object(Session, "run", return_value=""):
+            result = discover(["docker"])
+        self.assertEqual(result["results"]["docker"]["data"], [])
+        self.assertEqual(result["collection"], "complete")
+
+    def test_failure_codes(self):
+        for exc, code in [(TimeoutError(), "timeout"), (FileNotFoundError(), "unavailable"),
+                          (Failure("truncated"), "truncated"), (ValueError(), "error")]:
+            with patch.object(Session, "run", side_effect=exc):
+                report = discover(["docker", "compose"])
+            self.assertEqual(report["collection"], "failed")
+            self.assertEqual(report["results"]["compose"]["status"], code)
+
+    def test_invalid_profiles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for body in ('{"version":1,"collectors":{"docker":{"exec":"bad"}}}',
+                         '{"version":1,"collectors":{"docker":{"containers":[]}}}',
+                         '{"version":1,"version":1}', '[]'):
+                Path(directory, "bad.json").write_text(body)
+                with self.assertRaises(ValueError):
+                    plan(profile="bad", directory=directory)
+
+    def test_invalid_selectors(self):
+        for params in (dict(profile="../outside"), dict(containers=["--help"]),
+                       dict(containers=["$(bad)"]), dict(units=["*"]), dict(targets=["relative"])):
+            with self.assertRaises(ValueError):
+                plan(["docker", "mounts", "systemd"], **params)
+
+    def test_merge(self):
+        keys, scope = plan(["docker"], ["deployment"] * 2, "profiles/examples",
+                           containers=["app", "example-app"])
+        self.assertEqual(len(keys), 4)
+        self.assertEqual(scope["containers"], {"app", "example-app"})
+
+    def test_pipeline(self):
+        with patch("sys.stdin", io.TextIOWrapper(io.BytesIO(b"app\n"))), \
+                patch("sys.stdout", new_callable=io.StringIO) as out, \
+                patch.object(Session, "run", return_value=docker()):
+            self.assertEqual(main(["-dj", "--containers-from", "-"]), 0)
+            raw = out.getvalue()
+        with patch("sys.stdin", io.TextIOWrapper(io.BytesIO(raw.encode()))), \
+                patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(main(["render", "-a"]), 0)
+            self.assertIn("example-app", out.getvalue())
+
+    def test_expired_budget(self):
+        session = Session()
+        session.end = 0
+        with self.assertRaises(TimeoutError):
+            session.check()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux subprocess adapter")
+    def test_capture(self):
+        self.assertEqual(Session().run(sys.executable, "-c", "print(42)"), "42\n")
+        with self.assertRaisesRegex(Failure, "truncated"):
+            Session().run(sys.executable, "-c", "print('x'*300000)")
+        session = Session()
+        session.end -= 14.8
+        with self.assertRaises(TimeoutError):
+            session.run(sys.executable, "-c", "import time; time.sleep(2)")

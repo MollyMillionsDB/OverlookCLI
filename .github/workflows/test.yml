@@ -21,3 +21,21 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -v
       - run: python -m overlook -Hj | python -m overlook render -a
+      - name: Check real Docker formatting against a disposable stopped container
+        run: |
+          set -eo pipefail
+          tar -cf - --files-from /dev/null | docker import - synthetic:local
+          docker create --name example-app --label com.docker.compose.project=example synthetic:local /bin/true
+          python -m overlook -dj --compose --container example-app | python -c 'import json,sys; r=json.load(sys.stdin)["results"]; assert r["docker"]["data"][0]["pid"] == 0 and r["compose"]["data"][0]["project"] == "example"'
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install tiktoken
+      - run: python -m tests.measure

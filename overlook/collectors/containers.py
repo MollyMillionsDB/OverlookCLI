@@ -1,0 +1,79 @@
+"""Inspect only approved fields. Health logs, commands and env are never requested."""
+import json
+from ..core import Failure, reason
+
+FIELDS = {
+    "id": ".Id", "name": ".Name", "image": ".Config.Image",
+    "state": ".State.Status", "pid": ".State.Pid", "started": ".State.StartedAt",
+    "restarts": ".RestartCount", "policy": ".HostConfig.RestartPolicy.Name",
+    "ports": ".NetworkSettings.Ports",
+}
+for key, label in (("project", "project"), ("service", "service"),
+                   ("directory", "project.working_dir"), ("files", "project.config_files")):
+    FIELDS[key] = 'index .Config.Labels "com.docker.compose.' + label + '"'
+
+FORMAT = "\t".join(["{{json " + (f"({v})" if v.startswith("index") else v) + "}}"
+                    for v in FIELDS.values()] + [
+    "{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}",
+    "{{range $n, $_ := .NetworkSettings.Networks}}{{json $n}} {{end}}",
+    "{{range .Mounts}}{{json .Destination}} {{end}}"])
+IDENTITY = "{{.Id}} {{.State.Pid}} {{.State.StartedAt}}"
+
+
+def strings(raw):
+    decoder = json.JSONDecoder()
+    while raw.strip():
+        raw = raw.lstrip()
+        item, end = decoder.raw_decode(raw)
+        yield item
+        raw = raw[end:]
+
+
+def inspect(session, name):
+    raw = session.run("docker", "inspect", "--type", "container", "--format", FORMAT, name)
+    parts = raw.rstrip("\r\n").split("\t")
+    if len(parts) != len(FIELDS) + 3:
+        raise ValueError
+    row = {key: json.loads(value) for key, value in zip(FIELDS, parts)}
+    row.update(health=json.loads(parts[-3]), networks=list(strings(parts[-2])),
+               destinations=list(strings(parts[-1])))
+    if not row["id"] or type(row["pid"]) is not int or row["pid"] < 0:
+        raise ValueError
+    row["name"] = row["name"].lstrip("/")
+    return {k: v for k, v in row.items() if v is not None and v != ""}
+
+
+def inventory(session, scope):
+    def collect():
+        names = sorted(scope["containers"])
+        errors, rows = [], []
+        if not names:
+            names = session.run("docker", "ps", "-a", "--format", "{{.Names}}").splitlines()
+        if len(names) > 64:
+            errors.append(dict(target="inventory", reason="truncated"))
+        for name in names[:64]:
+            try:
+                rows.append(inspect(session, name))
+            except Exception as exc:
+                errors.append(dict(target=name, reason=reason(exc)))
+        return rows, errors
+    return session.once("inventory", collect)
+
+
+def compose(session, scope):
+    rows, errors = inventory(session, scope)
+    return [{k: row[k] for k in ("name", "project", "service", "directory", "files")
+             if k in row} for row in rows if row.get("project")], errors
+
+
+def namespaces(session, row):
+    pid = row["pid"]
+    if not pid:
+        raise Failure("stopped")
+    from .mounts import table
+    data = table(f"/proc/{pid}/mountinfo")
+    current = session.run("docker", "inspect", "--type", "container", "--format",
+                          IDENTITY, row["name"]).strip()
+    if current != f"{row['id']} {pid} {row['started']}":
+        raise Failure("changed")
+    return data

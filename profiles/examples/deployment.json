@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "Synthetic deployment",
+  "collectors": {
+    "docker": {"containers": ["example-app"]},
+    "compose": {},
+    "mounts": {"targets": ["/mnt/example"]},
+    "systemd": {"units": ["example.service"]}
+  }
+}
