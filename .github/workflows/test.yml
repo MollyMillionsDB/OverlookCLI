@@ -1,7 +1,7 @@
 name: isolated tests
 on:
   push:
-    paths: ['overlook/**', 'tests/**']
+    paths: ['overlook/**', 'tests/**', 'tools/**', '*.sh', '.github/workflows/test.yml']
   pull_request:
 permissions:
   contents: read
@@ -29,6 +29,16 @@ jobs:
           docker create --name example-app --label com.docker.compose.project=example synthetic:local /bin/true
           python -c 'from overlook.collectors.containers import FORMAT; import subprocess; subprocess.run(["docker","inspect","--type","container","--format",FORMAT,"example-app"],check=True)'
           python -m overlook -dj --compose --container example-app | tee /dev/stderr | python -c 'import json,sys; r=json.load(sys.stdin)["results"]; assert r["docker"]["data"][0]["pid"] == 0 and r["compose"]["data"][0]["project"] == "example"'
+      - name: System installation on disposable runner
+        run: |
+          set -euo pipefail
+          bash install.sh
+          (cd / && /usr/local/bin/overlook --version)
+          bash install.sh
+          bash install.sh rollback
+          /usr/local/bin/overlook -mj --container example-app --path / | python -c 'import json,sys; r=json.load(sys.stdin)["results"]["mounts"]; assert r["diagnostics"][0]["reason"]=="stopped"' || test "${PIPESTATUS[*]}" = "1 0"
+          bash uninstall.sh
+          test ! -L /usr/local/bin/overlook
   benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 5
