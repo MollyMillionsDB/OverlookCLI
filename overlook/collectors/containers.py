@@ -14,7 +14,7 @@ for key, label in (("project", "project"), ("service", "service"),
 
 FORMAT = "\t".join(["{{json " + (f"({v})" if v.startswith("index") else v) + "}}"
                     for v in FIELDS.values()] + [
-    "{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}",
+    '{{with index .State "Health"}}{{json .Status}}{{else}}null{{end}}',
     "{{range $n, $_ := .NetworkSettings.Networks}}{{json $n}} {{end}}",
     "{{range .Mounts}}{{json .Destination}} {{end}}", "END"])
 IDENTITY = "{{.Id}} {{.State.Pid}} {{.State.StartedAt}}"

@@ -27,6 +27,7 @@ jobs:
           set -eo pipefail
           tar -cf - --files-from /dev/null | docker import - synthetic:local
           docker create --name example-app --label com.docker.compose.project=example synthetic:local /bin/true
+          python -c 'from overlook.collectors.containers import FORMAT; import subprocess; subprocess.run(["docker","inspect","--type","container","--format",FORMAT,"example-app"],check=True)'
           python -m overlook -dj --compose --container example-app | tee /dev/stderr | python -c 'import json,sys; r=json.load(sys.stdin)["results"]; assert r["docker"]["data"][0]["pid"] == 0 and r["compose"]["data"][0]["project"] == "example"'
   benchmark:
     runs-on: ubuntu-latest

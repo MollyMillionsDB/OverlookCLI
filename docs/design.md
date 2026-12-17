@@ -1,0 +1,48 @@
+# Discovery contract
+
+Call `from overlook import discover` and use
+`discover(["docker", "mounts"], containers=["example-app"], targets=["/mnt/example"])`.
+The return value is the same dictionary as JSON output. Invalid requests
+raise before collection. Use profile="name" or a list of profile names,
+directory for a trusted local profile directory and units for unit names.
+
+The registry in api.py supplies both help and request planning. A request
+deduplicates selectors, visits each collector once and shares Docker inventory
+including failures. Each collector returns rows and diagnostics. The framework
+adds source, elapsed milliseconds and status. Missing optional fields are
+omitted. Preserve observed false, zero, empty inventory and explicit absence.
+Collection time is UTC. Observations across collectors are not atomic.
+
+## Evidence boundaries
+
+Read device, mount root, type, flags and namespace together. Host candidates
+share a device and can include unrelated subdirectories. Compare expected
+roots and read-only flags separately. Autofs and stacked entries are retained.
+Container destinations come from Docker mounts. PID, ID and start time are
+rechecked after reading the namespace. Discard changed observations and retry
+after stabilization. A mounted filesystem does not prove working I/O. No
+filesystem health decision, read probe or restart policy is executed.
+
+The subprocess environment uses local system paths and the default local
+Docker socket. Rootless and remote contexts are unsupported. No environment
+values, health logs, credentials files, arbitrary labels, unit command lines,
+mount option strings or raw stderr belong in reports. Selectors, names,
+paths, selected labels and mount identities are visible. Never encode secrets
+in these fields. The renderer is not a sanitizer for arbitrary input.
+
+## Limits and failure handling
+
+Sequential collection has a 15 second cooperative budget. Direct subprocesses
+get at most 3 seconds each, 256 KiB combined stdout/stderr. Kernel metadata
+reads have a 256 KiB cap. Budget exhaustion or truncated observations are
+reported explicitly. No hard deadline for a blocked kernel read, process
+startup or waiting for stdin EOF. Use trusted regular local profiles only.
+Bounded inputs include 16 profiles of 64 KiB, 64 selectors per kind, 64
+containers and 16 KiB for stdin names. CLI output limit is 1 MiB. Narrow
+selectors first. Inspect denied or unavailable results before repeating.
+No state is persisted by discovery.
+
+Operational decisions belong to separate consumers. First integrate fresh
+results from existing checks, preserve scheduler and delivery ownership and
+only consider replacing duplicate logic after separate regression and
+rollback verification. No installation, migration or web service in this preview.

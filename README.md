@@ -1,0 +1,53 @@
+# OverlookCLI
+
+Read-only local Linux discovery for operators and agents. Python 3.10+,
+standard library at runtime. Development preview. No installation or monitoring
+changes are required. Run from a trusted checkout as an ordinary user.
+
+```sh
+python3 -m overlook --list
+python3 -m overlook --describe mounts
+python3 -m overlook -Hca
+python3 -m overlook -dms --container example-app --unit example.service --path /mnt/example -a
+python3 -m overlook -Hj | python3 -m overlook render -M
+printf '%s\n' example-app | python3 -m overlook -dj --containers-from -
+```
+
+With no flags the CLI reads host information. Use -H for host, -c for tools,
+-d for Docker, --compose for project labels, -m for mounts and -s for systemd.
+Use -a for compact rows with shared column headers, -j for schema 1 JSON,
+-M for fenced Markdown or omit the format for human output. Render accepts
+a trusted JSON report from stdin without rediscovery.
+
+## Profiles
+
+See [deployment.json](profiles/examples/deployment.json). Choose names from
+your own environment. The synthetic example will report missing resources
+on most machines.
+
+```sh
+python3 -m overlook --profile-dir profiles/examples --profiles
+python3 -m overlook --profile-dir profiles/examples -p deployment -a
+```
+
+Default directory is /etc/overlook/profiles.d. Keep private profiles outside
+the checkout. Repeat -p to combine profiles. Selectors form one union per
+kind across the whole request. Any explicit container scope narrows all
+container-aware collectors. --path is an exact host mount target. Use
+--container with -m for actual container mount views. Bare -m only reads
+host mountinfo. Bare -s summarizes loaded services and timers. Use --unit
+for detailed properties. No profile commands, includes or substitutions.
+
+## Reading a result
+
+Exit 0 complete, 1 partial, 2 invalid request, 3 no usable collection or
+output too large, 4 internal failure, 130 interrupted. A successful observation
+can describe an unhealthy application. Inspect diagnostics before acting.
+Narrow the request on truncation. For denied results verify existing local
+permissions. The CLI never elevates itself.
+
+Reports retain real infrastructure identifiers. Review before sharing. No
+automatic uploads, writes to documentation, remediation or notifications.
+See [design and limits](docs/design.md) and [contributor guide](AGENTS.md).
+
+Run the isolated tests from the checkout with `python3 -m unittest discover -v`.
