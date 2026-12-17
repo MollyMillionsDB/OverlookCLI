@@ -32,12 +32,24 @@ jobs:
       - name: System installation on disposable runner
         run: |
           set -euo pipefail
+          # Only on a fresh hosted runner. Model a root-owned system prefix.
+          stat -c '%U %G %a %n' /usr/local/bin
+          sudo chown root:root /usr/local/bin
+          sudo chmod 755 /usr/local/bin
+          sudo install -d -m 700 /etc/overlook/profiles.d
+          sudo install -m 600 profiles/examples/deployment.json /etc/overlook/profiles.d/example.json
           bash install.sh
           (cd / && /usr/local/bin/overlook --version)
           bash install.sh
           bash install.sh rollback
           /usr/local/bin/overlook -mj --container example-app --path / | python -c 'import json,sys; r=json.load(sys.stdin)["results"]["mounts"]; assert r["diagnostics"][0]["reason"]=="stopped"' || test "${PIPESTATUS[*]}" = "1 0"
+          sudo cmp profiles/examples/deployment.json /etc/overlook/profiles.d/example.json
+          tar -chf - /bin/sleep $(ldd /bin/sleep | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}') | docker import - synthetic:running
+          mkdir /tmp/sample-bind
+          docker run -d --name sample-running -v /tmp/sample-bind:/data:ro synthetic:running /bin/sleep 120
+          sudo /usr/local/bin/overlook -dmj --container sample-running --path / | python -c 'import json,sys; r=json.load(sys.stdin)["results"]; assert r["docker"]["data"][0]["state"]=="running"; assert any(x["namespace"]=="sample-running" and x["target"]=="/data" and x["readonly"] for x in r["mounts"]["data"])'
           bash uninstall.sh
+          sudo cmp profiles/examples/deployment.json /etc/overlook/profiles.d/example.json
           test ! -L /usr/local/bin/overlook
   benchmark:
     runs-on: ubuntu-latest
