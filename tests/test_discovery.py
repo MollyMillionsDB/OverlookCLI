@@ -26,7 +26,7 @@ def docker(pid=12, health=None):
                 pid=pid, started="now", restarts=0, policy="no", ports={},
                 project="example", service="app")
     return "\t".join([encode(data.get(k)) for k in FIELDS] +
-                     [encode(health), '"bridge" ', '"/data" ']) + "\n"
+                     [encode(health), '"bridge" ', '"/data" ', "END"]) + "\n"
 
 
 def runtime(*args):

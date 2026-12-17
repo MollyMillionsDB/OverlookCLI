@@ -16,7 +16,7 @@ FORMAT = "\t".join(["{{json " + (f"({v})" if v.startswith("index") else v) + "}}
                     for v in FIELDS.values()] + [
     "{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}",
     "{{range $n, $_ := .NetworkSettings.Networks}}{{json $n}} {{end}}",
-    "{{range .Mounts}}{{json .Destination}} {{end}}"])
+    "{{range .Mounts}}{{json .Destination}} {{end}}", "END"])
 IDENTITY = "{{.Id}} {{.State.Pid}} {{.State.StartedAt}}"
 
 
@@ -32,7 +32,7 @@ def strings(raw):
 def inspect(session, name):
     raw = session.run("docker", "inspect", "--type", "container", "--format", FORMAT, name)
     parts = raw.rstrip("\r\n").split("\t")
-    if len(parts) != len(FIELDS) + 3:
+    if parts.pop() != "END" or len(parts) != len(FIELDS) + 3:
         raise ValueError
     row = {key: json.loads(value) for key, value in zip(FIELDS, parts)}
     row.update(health=json.loads(parts[-3]), networks=list(strings(parts[-2])),
