@@ -45,4 +45,4 @@ No state is persisted by discovery.
 Operational decisions belong to separate consumers. First integrate fresh
 results from existing checks, preserve scheduler and delivery ownership and
 only consider replacing duplicate logic after separate regression and
-rollback verification. No installation, migration or web service in this preview.
+rollback verification. Installation is separate from discovery. No monitoring migration or web service.
