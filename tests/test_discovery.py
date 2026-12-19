@@ -26,7 +26,7 @@ def docker(pid=12, health=None):
                 pid=pid, started="now", restarts=0, policy="no", ports={},
                 project="example", service="app")
     return "\t".join([encode(data.get(k)) for k in FIELDS] +
-                     [encode(health), '"bridge" ', '"/data" ', "END"]) + "\n"
+                     [encode(health), '"bridge" ', '"/data" ', '"/mnt/example" "/data" false "rprivate" ', "END"]) + "\n"
 
 
 def runtime(*args):
@@ -55,6 +55,8 @@ class Discovery(unittest.TestCase):
         self.assertEqual(rows[-1]["root"], "/sub")
         self.assertNotIn("health", report["results"]["docker"]["data"][0])
         self.assertEqual(report["results"]["docker"]["data"][0]["restarts"], 0)
+        self.assertEqual(report["results"]["docker"]["data"][0]["binds"],
+                         [{"source": "/mnt/example", "target": "/data", "readonly": True, "propagation": "rprivate"}])
 
     def test_nested_producer(self):
         child = VIEW.replace("/data", "/data/reader")

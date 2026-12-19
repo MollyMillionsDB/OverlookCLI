@@ -40,26 +40,73 @@ def capabilities(session, scope):
 
 PROPS = ("Id", "LoadState", "ActiveState", "SubState", "Result", "Restart",
          "NRestarts", "UnitFileState", "Requires", "After", "Triggers",
-         "LastTriggerUSec", "NextElapseUSecRealtime", "ExecMainStatus")
+         "LastTriggerUSec", "NextElapseUSecRealtime", "ExecMainStatus",
+         "RequiresMountsFor", "WantsMountsFor", "Wants", "BindsTo", "Type")
+
+
+def unit_inventory(session):
+    def collect():
+        output = session.run("systemctl", "list-units", "--type=service,timer",
+                             "--all", "--plain", "--no-legend", "--no-pager")
+        rows = []
+        for line in output.splitlines():
+            if not line.strip():
+                continue
+            p = line.split()
+            if len(p) < 4 or not p[0].endswith((".service", ".timer")):
+                raise ValueError
+            rows.append(dict(Id=p[0], LoadState=p[1], ActiveState=p[2], SubState=p[3]))
+        return rows
+    return session.once("unit-inventory", collect)
+
+
+def _show(session, units):
+    raw = session.run("systemctl", "show", "--property=" + ",".join(PROPS),
+                      "--no-pager", "--", *units)
+    rows = []
+    for block in raw.strip().split("\n\n"):
+        row = {k: v for k, _, v in (x.partition("=") for x in block.splitlines())
+               if k in PROPS and v}
+        if "LoadState" not in row or "Id" not in row:
+            raise ValueError
+        rows.append(row)
+    return rows
+
+
+def unit_details(session, scope):
+    units = sorted(scope["units"])
+    broad = not units
+    if broad:
+        units = sorted({row["Id"] for row in unit_inventory(session)})
+    return session.once(("unit-details", tuple(units), broad),
+                        lambda: _details(session, units, broad))
+
+
+def _details(session, units, broad):
+    rows, errors = [], []
+    if len(units) > 128:
+        errors.append(dict(target="unit-inventory", reason="truncated"))
+    units = units[:128]
+    size = 16 if broad else 1
+    for i in range(0, len(units), size):
+        batch = units[i:i + size]
+        try:
+            observed = _show(session, batch)
+            if not broad and len(observed) == 1:
+                rows.append(dict(requested=batch[0], **observed[0]))
+            else:
+                by_id = {row["Id"]: row for row in observed}
+                for unit in batch:
+                    if unit in by_id:
+                        rows.append(dict(requested=unit, **by_id[unit]))
+                    else:
+                        errors.append(dict(target=unit, reason="changed"))
+        except Exception as exc:
+            errors.extend(dict(target=unit, reason=reason(exc)) for unit in batch)
+    return rows, errors
 
 
 def systemd(session, scope):
-    units = sorted(scope["units"])
-    if not units:
-        output = session.run("systemctl", "list-units", "--type=service,timer",
-                             "--all", "--plain", "--no-legend", "--no-pager")
-        return [dict(Id=p[0], LoadState=p[1], ActiveState=p[2], SubState=p[3])
-                for line in output.splitlines() if (p := line.split()) and len(p) >= 4], []
-    rows, errors = [], []
-    for unit in units:
-        try:
-            raw = session.run("systemctl", "show", "--property=" + ",".join(PROPS),
-                              "--no-pager", "--", unit)
-            row = {k: v for k, _, v in (x.partition("=") for x in raw.splitlines())
-                   if k in PROPS and v}
-            if "LoadState" not in row:
-                raise ValueError
-            rows.append(dict(requested=unit, **row))
-        except Exception as exc:
-            errors.append(dict(target=unit, reason=reason(exc)))
-    return rows, errors
+    if not scope["units"]:
+        return unit_inventory(session), []
+    return unit_details(session, scope)
