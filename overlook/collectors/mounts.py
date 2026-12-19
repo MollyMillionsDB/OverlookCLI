@@ -70,7 +70,7 @@ def host_matches(host, row, targets):
 
 
 def mounts(session, scope):
-    host = table("/proc/self/mountinfo")
+    host = host_table(session)
     targets = scope["targets"]
     rows = [dict(namespace="host", **r) for r in host if not targets or r["target"] in targets]
     errors = []
@@ -106,3 +106,7 @@ def mounts(session, scope):
             except Exception as exc:
                 errors.append(dict(target=name, reason=reason(exc)))
     return rows, errors
+
+
+def host_table(session):
+    return session.once("host-mount-table", lambda: table("/proc/self/mountinfo"))

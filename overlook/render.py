@@ -42,6 +42,17 @@ def human_row(key, row):
                 f"age={row['age_s']}s  issues={row['observed_count']}  "
                 f"unknown={row['unknown_count']}  stable={row['stable_count']}  "
                 f"delivery={row['delivery_status']}")
+    if key == "relationships" and row.get("relation") != "coverage":
+        parts = [row["query"], row["relation"], row["subject"], row["path"]]
+        if "destination" in row:
+            parts.append("-> " + row["destination"])
+        if "via" in row:
+            parts.append("via " + row["via"])
+        if "state" in row:
+            parts.append(row["state"])
+        if "readonly" in row:
+            parts.append("ro" if row["readonly"] else "rw")
+        return "  ".join(parts)
     return "  ".join(f"{k}={cell(v)}" for k, v in row.items())
 
 

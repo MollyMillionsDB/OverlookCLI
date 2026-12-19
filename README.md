@@ -21,6 +21,12 @@ Use -w/--monitors for the supported filesystem checker's existing local status.
 It never invokes the checker or sends notifications. A successful read can
 show an unhealthy or stale last check. On a host with this checker installed,
 the status is normally accessible only to root. See the [monitor contract](docs/design.md#persisted-monitor-state).
+Use -r/--relationships with at least one canonical absolute `--path` to
+find path-related evidence. Without container or unit selectors it searches
+all listed Docker containers (including stopped) and loaded services/timers;
+with selectors it explicitly narrows the search. It reports declarations,
+observed mounts, possible indirect consumers and coverage separately.
+It does not scan file contents or inspect scripts/app settings.
 Use -a for compact rows with shared column headers, -j for schema 1 JSON,
 -M for fenced Markdown or omit the format for a human summary. The summary omits verbose fields such as IDs, ports
 and unit dependencies. Use JSON for the complete structured report. Render accepts

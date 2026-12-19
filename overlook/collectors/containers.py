@@ -17,7 +17,7 @@ FORMAT = "\t".join(["{{json " + (f"({v})" if v.startswith("index") else v) + "}}
     '{{with index .State "Health"}}{{json .Status}}{{else}}null{{end}}',
     "{{range $n, $_ := .NetworkSettings.Networks}}{{json $n}} {{end}}",
     "{{range .Mounts}}{{json .Destination}} {{end}}",
-    '{{range .Mounts}}{{if eq .Type "bind"}}{{json .Source}} {{json .Destination}} {{json .RW}} {{end}}{{end}}',
+    '{{range .Mounts}}{{if eq .Type "bind"}}{{json .Source}} {{json .Destination}} {{json .RW}} {{json .Propagation}} {{end}}{{end}}',
     "END"])
 IDENTITY = "{{.Id}} {{.State.Pid}} {{.State.StartedAt}}"
 
@@ -40,15 +40,18 @@ def inspect(session, name):
     row.update(health=json.loads(parts[-4]), networks=list(strings(parts[-3])),
                destinations=list(strings(parts[-2])))
     bind_fields = list(strings(parts[-1]))
-    if len(bind_fields) % 3:
+    if len(bind_fields) % 4:
         raise ValueError
     binds = []
-    for source, target, writable in zip(bind_fields[::3], bind_fields[1::3], bind_fields[2::3]):
+    for source, target, writable, propagation in zip(*(bind_fields[i::4] for i in range(4))):
         if (not isinstance(source, str) or not source.startswith("/")
                 or not isinstance(target, str) or not target.startswith("/")
-                or type(writable) is not bool):
+                or type(writable) is not bool or not isinstance(propagation, str)):
             raise ValueError
-        binds.append(dict(source=source, target=target, readonly=not writable))
+        bind = dict(source=source, target=target, readonly=not writable)
+        if propagation in ("private", "rprivate", "shared", "rshared", "slave", "rslave"):
+            bind["propagation"] = propagation
+        binds.append(bind)
     row["binds"] = binds
     if not row["id"] or type(row["pid"]) is not int or row["pid"] < 0:
         raise ValueError
@@ -80,6 +83,10 @@ def compose(session, scope):
 
 
 def namespaces(session, row):
+    return session.once(("namespace", row["id"], row["pid"]), lambda: _namespace(session, row))
+
+
+def _namespace(session, row):
     pid = row["pid"]
     if not pid:
         raise Failure("stopped")

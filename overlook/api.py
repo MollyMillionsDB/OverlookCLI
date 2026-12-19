@@ -7,7 +7,7 @@ import time
 
 from . import __version__
 from .core import Session, REPORT, encode, read, reason
-from .collectors import native, containers, mounts, monitors
+from .collectors import native, containers, mounts, monitors, relationships
 
 REGISTRY = {
     "host": ("H", native.host, "OS, kernel, CPU, uptime and memory", "procfs", ()),
@@ -17,6 +17,7 @@ REGISTRY = {
     "mounts": ("m", mounts.mounts, "Host and named container bindings", "mountinfo", ("targets", "containers")),
     "systemd": ("s", native.systemd, "Services, timers and selected dependencies", "systemctl", ("units",)),
     "monitors": ("w", monitors.monitors, "Persisted check health, freshness and delivery", "local-state", ()),
+    "relationships": ("r", relationships.relationships, "Path dependency evidence and coverage", "derived", ("targets", "containers", "units")),
 }
 DEFAULT_DIR = Path("/etc/overlook/profiles.d")
 NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"
@@ -77,6 +78,8 @@ def plan(collectors=(), profile=(), directory=DEFAULT_DIR, **selectors):
                     raise ValueError
                 merge(field, values)
     if wanted - REGISTRY.keys():
+        raise ValueError
+    if "relationships" in wanted and (not scope["targets"] or not all(relationships.canonical(p) for p in scope["targets"])):
         raise ValueError
     for field, values in scope.items():
         if values and not any(field in REGISTRY[k][-1] for k in wanted):

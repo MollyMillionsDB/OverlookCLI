@@ -42,8 +42,8 @@ mount option strings or raw stderr belong in reports. Selectors, names,
 paths, selected labels and mount identities are visible. Never encode secrets
 in these fields. The renderer is not a sanitizer for arbitrary input.
 
-Docker `binds` contains only declared host bind source, destination and
-read-only mode, including stopped containers. It excludes other mount types
+Docker `binds` contains only declared host bind source, destination,
+read-only mode and recognized propagation, including stopped containers. It excludes other mount types
 and raw Docker configuration. These declarations are independent of observed
 live namespace mounts; they do not establish that a mount is present or used.
 
@@ -89,3 +89,38 @@ Operational decisions belong to separate consumers. First integrate fresh
 results from existing checks, preserve scheduler and delivery ownership and
 only consider replacing duplicate logic after separate regression and
 rollback verification. Installation is separate from discovery. No monitoring migration or web service.
+
+
+## Relationship evidence
+
+`-r --path /mnt/example` searches lexical component matches, with the path
+separate from inventory scope. Repeat --path for multiple queries. Relative,
+noncanonical and traversal paths are rejected; symlinks are not resolved.
+No selector means all listed Docker containers and loaded systemd services and
+timers; selectors narrow these inventories. Coverage rows list each source's
+collection completeness, counts, stopped namespaces skipped, and known gaps.
+Never equate a selected subset or a successful empty result with no dependents.
+
+- `declared_bind`: Docker host source/destination/mode, including stopped
+  containers; overlapping ancestor binds do not prove payload use.
+- `observed_mount`: uniquely matched live NFS/FUSE namespace identity.
+- `inferred_via_shared_view`: an input bind overlapping the query plus a
+  uniquely matched FUSE view on a writable shared/rshared output bind,
+  and another container declaring a bind to that view or descendant. This is
+  a potential chain, not proof of producer ownership, use, or live consumer state.
+- `required_mount`, `bound_mount`, `wanted_mount`, `ordering_mount`: separate
+  systemd dependency properties referencing query/descendant mount units.
+  Ordering alone does not establish a requirement. `required_path` and
+  `wanted_path` are unambiguous lexical RequiresMountsFor/WantsMountsFor paths.
+- `configuration_reference`: overlapping Compose directory/config-file label,
+  not configuration content or actual access.
+
+Rows use query, relationship, subject, path, destination and any via/view
+as semantic identifiers; process/device identifiers are not durable keys.
+No application settings, scripts, unloaded unit enumeration or filesystem
+content inspected. Ambiguous FUSE matches do not create inferred edges.
+Broad systemd detail reads are batched (16 units per call, maximum 128),
+Docker inventory is capped at 64; relation output has a 512-edge limit and
+the shared time/output limits. Truncation or access errors are explicit.
+Repeated collectors reuse the inventory, host mount table, namespace samples
+and selected unit details within one request.
