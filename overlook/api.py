@@ -7,7 +7,7 @@ import time
 
 from . import __version__
 from .core import Session, REPORT, encode, read, reason
-from .collectors import native, containers, mounts
+from .collectors import native, containers, mounts, monitors
 
 REGISTRY = {
     "host": ("H", native.host, "OS, kernel, CPU, uptime and memory", "procfs", ()),
@@ -16,6 +16,7 @@ REGISTRY = {
     "compose": (None, containers.compose, "Project and deployment labels", "docker", ("containers",)),
     "mounts": ("m", mounts.mounts, "Host and named container bindings", "mountinfo", ("targets", "containers")),
     "systemd": ("s", native.systemd, "Services, timers and selected dependencies", "systemctl", ("units",)),
+    "monitors": ("w", monitors.monitors, "Persisted check health, freshness and delivery", "local-state", ()),
 }
 DEFAULT_DIR = Path("/etc/overlook/profiles.d")
 NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"

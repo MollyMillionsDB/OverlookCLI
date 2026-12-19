@@ -17,6 +17,10 @@ printf '%s\n' example-app | python3 -m overlook -dj --containers-from -
 
 With no flags the CLI reads host information. Use -H for host, -c for tools,
 -d for Docker, --compose for project labels, -m for mounts and -s for systemd.
+Use -w/--monitors for the supported filesystem checker's existing local status.
+It never invokes the checker or sends notifications. A successful read can
+show an unhealthy or stale last check. On a host with this checker installed,
+the status is normally accessible only to root. See the [monitor contract](docs/design.md#persisted-monitor-state).
 Use -a for compact rows with shared column headers, -j for schema 1 JSON,
 -M for fenced Markdown or omit the format for a human summary. The summary omits verbose fields such as IDs, ports
 and unit dependencies. Use JSON for the complete structured report. Render accepts

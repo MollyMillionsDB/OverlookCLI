@@ -54,6 +54,32 @@ containers and 16 KiB for stdin names. CLI output limit is 1 MiB. Narrow
 selectors first. Inspect denied or unavailable results before repeating.
 No state is persisted by discovery.
 
+## Persisted monitor state
+
+The monitors collector projects the existing filesystem checker status format
+from its fixed local state location. It only opens a regular root-owned file
+in a root-owned, non-group/world-writable directory, with a bounded read and
+no symlink following at the directory or file. No runtime configuration,
+issue messages, check keys, restart history, boot identifiers or notification
+credentials are returned. Counts represent observed current-cycle issues,
+unknown checks, stable (debounced) issues and announced issues. Missing
+required fields are errors; an omitted announced map is valid on a healthy
+initial state. For per-check diagnosis consult the existing checker locally.
+
+`last_health` is the latest persisted check's assessment: unhealthy if it
+recorded issues, unknown if it has unknown checks and no issues, else healthy.
+`freshness` is independent: fresh within 180 seconds and on the current boot,
+stale past that limit, previous_boot after a reboot, future for a timestamp
+ahead of the local clock, unknown if current boot identity is unavailable.
+The 180-second review hint assumes a nominal one-minute timer, is reported
+with the result, and does not change policy or schedule. `delivery_status`
+is the existing checker's delivery state; accepted means transport acceptance,
+not confirmation of receipt. Never interpret a stale healthy result or an
+active/waiting timer as current health. Docker `health=starting` remains a
+distinct observation, not an unhealthy result. Missing or denied state is
+not a healthy observation. The collector does not execute the checker, modify
+its state, inspect payloads, signal services or send alerts.
+
 Operational decisions belong to separate consumers. First integrate fresh
 results from existing checks, preserve scheduler and delivery ownership and
 only consider replacing duplicate logic after separate regression and

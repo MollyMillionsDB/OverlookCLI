@@ -37,6 +37,11 @@ def human_row(key, row):
                 f"{row.get('cpus', '?')} CPUs  "
                 f"{row['available_kib']/1048576:.1f}/{row['memory_kib']/1048576:.1f} GiB available  "
                 f"uptime {row['uptime_s']/86400:.1f} days")
+    if key == "monitors":
+        return (f"{row['name']}  last={row['last_health']}  {row['freshness']}  "
+                f"age={row['age_s']}s  issues={row['observed_count']}  "
+                f"unknown={row['unknown_count']}  stable={row['stable_count']}  "
+                f"delivery={row['delivery_status']}")
     return "  ".join(f"{k}={cell(v)}" for k, v in row.items())
 
 

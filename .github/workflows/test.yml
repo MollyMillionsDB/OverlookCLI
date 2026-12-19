@@ -48,6 +48,14 @@ jobs:
           mkdir /tmp/sample-bind
           docker run -d --name sample-running -v /tmp/sample-bind:/data:ro synthetic:running /bin/sleep 120
           sudo /usr/local/bin/overlook -dmj --container sample-running --path / | python -c 'import json,sys; r=json.load(sys.stdin)["results"]; assert r["docker"]["data"][0]["state"]=="running"; assert any(x["namespace"]=="sample-running" and x["target"]=="/data" and x["readonly"] for x in r["mounts"]["data"])'
+          # Synthetic monitor state only on the disposable hosted runner.
+          sudo install -d -m 700 /var/lib/overlook-fs-monitor
+          python -c 'import json,time,pathlib; print(json.dumps(dict(checked_at=time.time(),boot_id=pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip(),observed={},stable={},unknown=[],delivery_status="current",private="CANARY")))' > /tmp/monitor-fixture.json
+          sudo install -m 600 /tmp/monitor-fixture.json /var/lib/overlook-fs-monitor/status.json
+          sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; raw=sys.stdin.read(); r=json.loads(raw)["results"]["monitors"]; assert r["status"]=="ok" and r["data"][0]["last_health"]=="healthy" and r["data"][0]["freshness"]=="fresh" and "CANARY" not in raw'
+          sudo cmp /tmp/monitor-fixture.json /var/lib/overlook-fs-monitor/status.json
+          sudo chmod 666 /var/lib/overlook-fs-monitor/status.json
+          test "$(sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; print(json.load(sys.stdin)["results"]["monitors"]["status"])')" = denied
           bash uninstall.sh
           sudo cmp profiles/examples/deployment.json /etc/overlook/profiles.d/example.json
           test ! -L /usr/local/bin/overlook
