@@ -42,6 +42,16 @@ def human_row(key, row):
                 f"age={row['age_s']}s  issues={row['observed_count']}  "
                 f"unknown={row['unknown_count']}  stable={row['stable_count']}  "
                 f"delivery={row['delivery_status']}")
+    if key == "checks":
+        if row.get("kind") == "pressure":
+            return f"{row['name']} {row['sample']} pressure: {row['avg10']:.2f}% / {row['avg60']:.2f}% / {row['avg300']:.2f}% (10/60/300s)"
+        if row.get("kind") in ("container", "unit"):
+            details = [row["kind"], row["name"], row["assessment"]]
+            if "last_result" in row:
+                details.append("last=" + row["last_result"])
+            if "restarts" in row:
+                details.append("restarts=" + str(row["restarts"]))
+            return "  ".join(details)
     if key == "relationships" and row.get("relation") != "coverage":
         parts = [row["query"], row["relation"], row["subject"], row["path"]]
         if "destination" in row:

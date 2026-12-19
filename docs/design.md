@@ -124,3 +124,17 @@ Docker inventory is capped at 64; relation output has a 512-edge limit and
 the shared time/output limits. Truncation or access errors are explicit.
 Repeated collectors reuse the inventory, host mount table, namespace samples
 and selected unit details within one request.
+
+
+## Operational checks
+
+`-k` reuses Docker inventory and detailed systemd results, including broad
+loaded services/timers. Docker's running-without-health, starting, unhealthy,
+and stopped states are distinct; a stopped container may be intentional.
+Native active, waiting, inactive and failed states do not imply policy
+violation or application readiness. Successful oneshot inactivity is normal;
+last result and timer timestamps are observed independently, not freshness
+guarantees. Add -w to read the existing monitor's own boot-aware status.
+CPU, memory and I/O pressure are bounded /proc/pressure observations with
+10/60/300s percentages and cumulative stalled microseconds; no threshold,
+alert or action is implied. Missing pressure support is a diagnostic.

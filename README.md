@@ -27,6 +27,10 @@ all listed Docker containers (including stopped) and loaded services/timers;
 with selectors it explicitly narrows the search. It reports declarations,
 observed mounts, possible indirect consumers and coverage separately.
 It does not scan file contents or inspect scripts/app settings.
+Use -k/--checks for Docker and loaded-systemd lifecycle, last results and
+Linux CPU/memory/I/O pressure evidence. This does not impose expectations
+on deliberately stopped services or classify an active service as healthy.
+Use -w alongside it for the persisted filesystem check.
 Use -a for compact rows with shared column headers, -j for schema 1 JSON,
 -M for fenced Markdown or omit the format for a human summary. The summary omits verbose fields such as IDs, ports
 and unit dependencies. Use JSON for the complete structured report. Render accepts

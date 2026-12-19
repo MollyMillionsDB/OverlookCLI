@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("__init__", "__main__", "core", "api", "render", "collectors/__init__",
          "collectors/containers", "collectors/mounts", "collectors/native", "collectors/monitors",
-         "collectors/relationships")
+         "collectors/relationships", "collectors/checks")
 LAUNCH = """#!{python} -IB
 import os, runpy, sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
