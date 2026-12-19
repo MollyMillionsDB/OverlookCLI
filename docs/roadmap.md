@@ -1,0 +1,35 @@
+# Development roadmap
+
+Finite development project; execution in numbered order. Historical Phase 0
+and Phase 1A–1E references in earlier evidence correspond to steps 1 and 2.
+The former Phase 2 monitoring integration is now steps 3–8, the former
+Phase 3 dashboard is step 9 and the former Phase 4 concept is step 10.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| 1 | Research and design | Complete; approved architecture |
+| 2 | Discovery foundation and live installation | Complete; 0.1.0rc2 on Linux; operator acceptance |
+| 3 | Mount identity correction | Synthetic collisions, nested binds, ambiguity and scope tests |
+| 4 | Existing monitor state collection | Bounded read-only adapter, allowlisted status, missing/denied/malformed tests |
+| 5 | Health and freshness semantics | Separate observation, health and freshness; **A:** live discovery and monitor parity |
+| 6 | Reusable relationship analysis | Stable identities, coverage, direct vs inferred edges, stopped-container declarations |
+| 7 | Additional operational checks | Evidence-driven reusable checks; **B:** live scoped and broad results |
+| 8 | Evaluate monitoring consolidation | **C:** preserve native checks unless demonstrable benefit, parity and rollback; separately approve replacements |
+| 9 | Dashboard | **D:** isolated tests and separately approved self-hosted deployment, no privileged web access |
+| 10 | Snapshots and semantic drift | **E:** equivalent-scope comparison, privacy, local retention and live acceptance |
+
+Each gate requires Linux tests and actual operator evidence where live
+validation is specified. Continue independent isolated work while a gate is
+pending, without calling it accepted. No automatic uploads, remediation,
+notifications or changes to native supervisors. Private selectors and deployment
+specifics belong in operator configuration. Prefer existing checks over
+additional implementations. Stop at final acceptance, handing off ongoing
+operation separately.
+
+## Checkpoint
+
+Steps 1–2 complete. Installed baseline 0.1.0rc2, revision
+[0b4d9b0](https://github.com/MollyMillionsDB/OverlookCLI/commit/0b4d9b0f72fdcb44b3057d70eced299a6a793869).
+[Linux CI](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50099118438)
+passed 28 tests on Python 3.10 and 3.14 and install/container smoke tests.
+Step 3 next. No operator action pending. Existing monitors unchanged.
