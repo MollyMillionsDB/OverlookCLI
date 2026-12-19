@@ -47,7 +47,7 @@ jobs:
           tar -chf - /bin/sleep $(ldd /bin/sleep | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}') | docker import - synthetic:running
           mkdir /tmp/sample-bind
           docker run -d --name sample-running -v /tmp/sample-bind:/data:ro synthetic:running /bin/sleep 120
-          sudo /usr/local/bin/overlook -dmj --container sample-running --path / | python -c 'import json,sys; r=json.load(sys.stdin)["results"]; assert r["docker"]["data"][0]["state"]=="running"; assert any(x["namespace"]=="sample-running" and x["target"]=="/data" and x["readonly"] for x in r["mounts"]["data"])'
+          sudo /usr/local/bin/overlook -dmj --container sample-running --path / | python -c 'import json,sys; r=json.load(sys.stdin)["results"]; c=r["docker"]["data"][0]; assert c["state"]=="running" and c["binds"]==[dict(source="/tmp/sample-bind",target="/data",readonly=True)]; assert any(x["namespace"]=="sample-running" and x["target"]=="/data" and x["readonly"] for x in r["mounts"]["data"])'
           # Synthetic monitor state only on the disposable hosted runner.
           sudo install -d -m 700 /var/lib/overlook-fs-monitor
           python -c 'import json,time,pathlib; print(json.dumps(dict(checked_at=time.time(),boot_id=pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip(),observed={},stable={},unknown=[],delivery_status="current",private="CANARY")))' > /tmp/monitor-fixture.json

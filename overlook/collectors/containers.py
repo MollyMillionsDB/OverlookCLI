@@ -16,7 +16,9 @@ FORMAT = "\t".join(["{{json " + (f"({v})" if v.startswith("index") else v) + "}}
                     for v in FIELDS.values()] + [
     '{{with index .State "Health"}}{{json .Status}}{{else}}null{{end}}',
     "{{range $n, $_ := .NetworkSettings.Networks}}{{json $n}} {{end}}",
-    "{{range .Mounts}}{{json .Destination}} {{end}}", "END"])
+    "{{range .Mounts}}{{json .Destination}} {{end}}",
+    '{{range .Mounts}}{{if eq .Type "bind"}}{{json .Source}} {{json .Destination}} {{json .RW}} {{end}}{{end}}',
+    "END"])
 IDENTITY = "{{.Id}} {{.State.Pid}} {{.State.StartedAt}}"
 
 
@@ -32,11 +34,22 @@ def strings(raw):
 def inspect(session, name):
     raw = session.run("docker", "inspect", "--type", "container", "--format", FORMAT, name)
     parts = raw.rstrip("\r\n").split("\t")
-    if parts.pop() != "END" or len(parts) != len(FIELDS) + 3:
+    if parts.pop() != "END" or len(parts) != len(FIELDS) + 4:
         raise ValueError
     row = {key: json.loads(value) for key, value in zip(FIELDS, parts)}
-    row.update(health=json.loads(parts[-3]), networks=list(strings(parts[-2])),
-               destinations=list(strings(parts[-1])))
+    row.update(health=json.loads(parts[-4]), networks=list(strings(parts[-3])),
+               destinations=list(strings(parts[-2])))
+    bind_fields = list(strings(parts[-1]))
+    if len(bind_fields) % 3:
+        raise ValueError
+    binds = []
+    for source, target, writable in zip(bind_fields[::3], bind_fields[1::3], bind_fields[2::3]):
+        if (not isinstance(source, str) or not source.startswith("/")
+                or not isinstance(target, str) or not target.startswith("/")
+                or type(writable) is not bool):
+            raise ValueError
+        binds.append(dict(source=source, target=target, readonly=not writable))
+    row["binds"] = binds
     if not row["id"] or type(row["pid"]) is not int or row["pid"] < 0:
         raise ValueError
     row["name"] = row["name"].lstrip("/")

@@ -42,6 +42,11 @@ mount option strings or raw stderr belong in reports. Selectors, names,
 paths, selected labels and mount identities are visible. Never encode secrets
 in these fields. The renderer is not a sanitizer for arbitrary input.
 
+Docker `binds` contains only declared host bind source, destination and
+read-only mode, including stopped containers. It excludes other mount types
+and raw Docker configuration. These declarations are independent of observed
+live namespace mounts; they do not establish that a mount is present or used.
+
 ## Limits and failure handling
 
 Sequential collection has a 15 second cooperative budget. Direct subprocesses
