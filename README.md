@@ -1,8 +1,8 @@
 # OverlookCLI
 
 Read-only local Linux discovery for operators and agents. Python 3.10+,
-standard library at runtime. Release candidate 0.1.0rc2. See [installation and rollback](docs/install.md)
-and [verification evidence](docs/verification.md). After installation use
+standard library at runtime. See [installation and rollback](docs/install.md),
+[verification evidence](docs/verification.md) and [development roadmap](docs/roadmap.md). After installation use
 `overlook` in place of `python3 -m overlook` below. For source use run
 from a trusted checkout as an ordinary user.
 

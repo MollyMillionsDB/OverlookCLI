@@ -28,6 +28,8 @@ def human_row(key, row):
             return f"{label}   MISSING"
         mode = "ro" if row["readonly"] else "rw"
         origin = ", ".join(row.get("host_candidates", [])) or row.get("source", "")
+        if row.get("host_match") in ("ambiguous", "unknown"):
+            origin += "  candidate=" + row["host_match"]
         root = "  root=" + row["root"] if row["root"] != "/" else ""
         return f"{label:<40} {mode}  {row['device']:<6} {row['type']}  {origin}{root}"
     if key == "host":

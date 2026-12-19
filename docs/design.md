@@ -16,8 +16,18 @@ Collection time is UTC. Observations across collectors are not atomic.
 ## Evidence boundaries
 
 Read device, mount root, type, flags and namespace together. Host candidates
-share a device and can include unrelated subdirectories. Compare expected
-roots and read-only flags separately. Autofs and stacked entries are retained.
+share a device and filesystem type, with component-wise root ancestry. NFS
+also requires matching server text and an ancestor export path (no DNS or
+filesystem resolution). A sibling export sharing a device is not a candidate.
+Host matching is restricted to the requested targets, or all host mounts
+when no target filter is supplied. Container rows report `host_match` as
+`matched` (one candidate), `ambiguous` (multiple mount entries, even if at
+the same target), `unknown` (source evidence unavailable), or `unmatched`
+(no candidate in scope). None proves binding validity or health. Root and
+access mode still need comparison against expected values. Autofs and stacked
+entries are retained. Stable report comparison should use namespace, target,
+type, source and root; device numbers and PIDs are only observation-time
+evidence. Preserve duplicates instead of collapsing stacked entries.
 Container destinations come from Docker mounts. Also report nested FUSE
 and NFS mounts under those destinations, including unmatched devices.
 An absent undeclared child cannot be inferred without an expected topology. PID, ID and start time are

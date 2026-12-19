@@ -74,6 +74,39 @@ class Discovery(unittest.TestCase):
         rows = self.request(VIEW.replace("0:2", "0:9"))["results"]["mounts"]["data"]
         self.assertEqual(rows[-1]["host_candidates"], [])
 
+    def test_nfs_shared_device_sibling_collision(self):
+        host = ("1 0 0:3 / /mnt/example rw - nfs4 host:/volume rw\n"
+                "2 0 0:3 / /mnt/sibling rw - nfs4 host:/volume-old rw\n"
+                "3 0 0:3 / /mnt/other rw - nfs4 other:/volume rw\n")
+        view = "4 0 0:3 / /data ro - nfs4 host:/volume/nested rw\n"
+        with patch("overlook.collectors.mounts.read", side_effect=[host, view]), \
+                patch.object(Session, "run", side_effect=runtime):
+            row = discover(["mounts"], containers=["example-app"])["results"]["mounts"]["data"][-1]
+        self.assertEqual(row["host_candidates"], ["/mnt/example"])
+        self.assertEqual(row["host_match"], "matched")
+
+    def test_nfs_ambiguous_scoped_and_unknown(self):
+        from overlook.collectors.mounts import host_matches
+        base = dict(device="0:4", type="nfs4", root="/", source="[::1]:/export")
+        host = [dict(base, target="/mnt/a"), dict(base, target="/mnt/b")]
+        view = dict(base, target="/data", source="[::1]:/export/sub")
+        self.assertEqual(host_matches(host, view, set()), (["/mnt/a", "/mnt/b"], "ambiguous"))
+        self.assertEqual(host_matches(host, view, {"/mnt/b"}), (["/mnt/b"], "matched"))
+        self.assertEqual(host_matches(host, view, {"/unobserved"}), ([], "unmatched"))
+        self.assertEqual(host_matches(host, dict(view, source=None), set()), ([], "unknown"))
+        self.assertEqual(host_matches(host, dict(view, source="[::1]:/export2"), set()), ([], "unmatched"))
+
+    def test_local_root_and_type_collision(self):
+        from overlook.collectors.mounts import host_matches
+        base = dict(device="0:5", type="fuse.reader")
+        host = [dict(base, target="/mnt/a", root="/view"),
+                dict(base, target="/mnt/b", root="/view-old"),
+                dict(base, target="/mnt/c", root="/view", type="tmpfs")]
+        row = dict(base, target="/data", root="/view/sub")
+        self.assertEqual(host_matches(host, row, set()), (["/mnt/a"], "matched"))
+        self.assertEqual(host_matches(host + [host[0]], row, set()),
+                         (["/mnt/a", "/mnt/a"], "ambiguous"))
+
     def test_wrong_root_type_and_mode(self):
         row = self.request(VIEW.replace("/sub", "/bad").replace(" ro ", " rw ")
                            .replace("fuse.reader", "tmpfs"))["results"]["mounts"]["data"][-1]

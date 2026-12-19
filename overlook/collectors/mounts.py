@@ -30,6 +30,45 @@ def table(path):
     return rows
 
 
+def within(parent, child):
+    """Lexical component ancestry, without resolving or touching either path."""
+    return child == parent or child.startswith(parent.rstrip("/") + "/")
+
+
+def nfs_source(source):
+    # Split the server (possibly IPv6) from the absolute export path.
+    if not isinstance(source, str):
+        return None
+    server, sep, suffix = source.partition(":/")
+    if not sep or not server or any(p in (".", "..") for p in suffix.split("/")):
+        return None
+    return server, ("/" + suffix).rstrip("/") or "/"
+
+
+def host_matches(host, row, targets):
+    """Potential host origins in the requested scope, not a health assertion."""
+    candidates, uncertain = [], False
+    for other in host:
+        if targets and other["target"] not in targets:
+            continue
+        if (other["device"], other["type"]) != (row["device"], row["type"]):
+            continue
+        if not within(other["root"], row["root"]):
+            continue
+        if row["type"] in ("nfs", "nfs4"):
+            parent, child = nfs_source(other.get("source")), nfs_source(row.get("source"))
+            if parent is None or child is None:
+                uncertain = True
+                continue
+            if parent[0] != child[0] or not within(parent[1], child[1]):
+                continue
+        candidates.append(other["target"])
+    # Count mount entries, not distinct targets: stacked entries can be ambiguous.
+    match = ("ambiguous" if len(candidates) > 1 else "unknown" if uncertain
+             else "matched" if candidates else "unmatched")
+    return candidates, match
+
+
 def mounts(session, scope):
     host = table("/proc/self/mountinfo")
     targets = scope["targets"]
@@ -53,16 +92,15 @@ def mounts(session, scope):
                 destinations = set(container["destinations"])
                 nested = {r["target"] for r in view
                           if r["type"].startswith(("fuse", "nfs"))
-                          and any(r["target"].startswith(d.rstrip("/") + "/")
-                                  for d in destinations)}
+                                  and any(within(d, r["target"]) for d in destinations)}
                 for dest in sorted(destinations | nested):
                     matches = [r for r in view if r["target"] == dest]
                     if not matches:
                         rows.append(dict(namespace=name, target=dest, present=False))
                     for r in matches:
-                        related = [h["target"] for h in host if h["device"] == r["device"]
-                                   and (not targets or h["target"] in targets)]
-                        rows.append(dict(namespace=name, **r, host_candidates=related[:32]))
+                        related, match = host_matches(host, r, targets)
+                        rows.append(dict(namespace=name, **r, host_candidates=related[:32],
+                                         host_match=match))
                         if len(related) > 32:
                             errors.append(dict(target=name, reason="truncated"))
             except Exception as exc:
