@@ -32,4 +32,4 @@ Steps 1–2 complete. Installed baseline 0.1.0rc2, revision
 [0b4d9b0](https://github.com/MollyMillionsDB/OverlookCLI/commit/0b4d9b0f72fdcb44b3057d70eced299a6a793869).
 [Linux CI](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50099118438)
 passed 28 tests on Python 3.10 and 3.14 and install/container smoke tests.
-Step 3 next. No operator action pending. Existing monitors unchanged.
+Step 3 implemented in [1f4cdce](https://github.com/MollyMillionsDB/OverlookCLI/commit/1f4cdce8aa98f5adc8e15a8fa98e13a92202ccff). Local Python 3.14: 25 passed, six Linux-only skips. [Linux CI 50514476716](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50514476716) succeeded. Step 4 next. No operator action pending until A. Existing monitors unchanged.
