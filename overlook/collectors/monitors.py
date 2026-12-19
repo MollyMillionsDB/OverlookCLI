@@ -27,6 +27,9 @@ def read_state(path):
         meta = os.fstat(directory)
         if meta.st_uid != 0 or meta.st_mode & 0o022:
             raise Failure("denied")
+        candidate = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+        if not stat.S_ISREG(candidate.st_mode) or candidate.st_uid != 0 or candidate.st_mode & 0o022:
+            raise Failure("denied")
         fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
                      dir_fd=directory)
         with os.fdopen(fd, "rb") as stream:

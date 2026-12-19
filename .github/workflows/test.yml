@@ -56,6 +56,12 @@ jobs:
           sudo cmp /tmp/monitor-fixture.json /var/lib/overlook-fs-monitor/status.json
           sudo chmod 666 /var/lib/overlook-fs-monitor/status.json
           test "$(sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; print(json.load(sys.stdin)["results"]["monitors"]["status"])')" = denied
+          sudo rm /var/lib/overlook-fs-monitor/status.json
+          sudo ln -s /tmp/monitor-fixture.json /var/lib/overlook-fs-monitor/status.json
+          test "$(sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; print(json.load(sys.stdin)["results"]["monitors"]["status"])')" = denied
+          sudo rm /var/lib/overlook-fs-monitor/status.json
+          sudo mkfifo -m 600 /var/lib/overlook-fs-monitor/status.json
+          test "$(sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; print(json.load(sys.stdin)["results"]["monitors"]["status"])')" = denied
           bash uninstall.sh
           sudo cmp profiles/examples/deployment.json /etc/overlook/profiles.d/example.json
           test ! -L /usr/local/bin/overlook

@@ -18,6 +18,8 @@ separate. Use the registry for metadata, the shared executor for subprocesses
 and the report envelope for timing, diagnostics and status. Preserve zero,
 false and observed empty inventories. Distinguish missing evidence from health.
 Never infer recovery from an incomplete result.
+When adding a runtime module, update the installer's explicit file allowlist
+in tools/deploy.py. Do not copy whole source directories as root.
 
 Use Python 3.10+ standard library. No shell, arbitrary commands, auto-elevation,
 network probes, raw logs, environment dumps, configuration contents, mounted
