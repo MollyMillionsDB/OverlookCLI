@@ -188,22 +188,55 @@ function topology(p){
   const focus=select(bar,'Focus',['All nodes','Upstream','Downstream','Both directions'],highlight)
   focus.selectedIndex=3
   const grouping=select(bar,'Group containers',['Containers','Compose projects'],draw)
-  const area=box(p,'map'),tools=box(p,'stack'),info=box(p)
+  const pick=select(bar,'Select node',['Select a node…'],()=>{node=cy.getElementById(pick.value);if(!node.length)node=null;highlight()})
+  const palette=getComputedStyle(p),color=k=>palette.getPropertyValue('--map-'+k).trim()
+  const colors={Observed:color('observed'),Declared:color('declared'),Inferred:color('inferred'),Native:color('native')}
+  const hint=el(p,'div',null,'muted')
+  hint.setAttribute('aria-live','polite')
+  const area=box(p,'map'),tools=box(p,'stack')
+  const legend=box(p,'stack map-key')
+  for(const [kind,value] of Object.entries(colors)){
+    const item=el(legend,'span',null,'muted')
+    el(item,'b',kind==='Inferred'?'┄→ ':'⟶ ').style.color=value
+    el(item,'span',kind==='Native'?'systemd':kind)
+  }
+  const help=el(p,'details')
+  el(help,'summary','How to read this map')
+  for(const [title,desc] of [
+    ['Boxes','Green shows storage paths, blue shows containers or projects, and purple shows systemd units.'],
+    ['Direction','Follow arrows downstream to possible consumers. Trace them upstream to find resources a service may depend on.'],
+    ['Parallel arrows','Observed means a mount was visible. Declared means a bind was configured. Both may describe the same connection.'],
+    ['Dashed arrows','An indirect connection through a shared view is inferred. Actual file use is unknown.'],
+    ['systemd','Unit relationships include startup order and optional dependencies. Click an arrow for its exact evidence.'],
+    ['Explore','Drag the background to pan, scroll to zoom, or use Fit. Filtering evidence changes which paths can be traced.']
+  ]){const row=el(help,'p',null,'muted');el(row,'strong',title+' · ');el(row,'span',desc)}
+  const info=box(p)
   let cy,node
   button(tools,'−',()=>cy.zoom(cy.zoom()/1.25));button(tools,'+',()=>cy.zoom(cy.zoom()*1.25))
   button(tools,'Fit',()=>cy.fit(undefined,32))
   button(tools,'Clear',()=>{node=null;highlight()})
-  el(p,'small','Mint observed · Blue declared · Gold inferred · Lilac native. Arrows run from resource to consumer. Drag to pan, scroll to zoom.')
   function highlight(){
     if(!cy)return
     info.replaceChildren();cy.elements().removeClass('dim chosen')
-    if(!node)return el(info,'p','Select a node or connection to inspect its evidence.','muted')
+    focus.disabled=!node?.isNode()
+    pick.selectedIndex=0
+    if(!node){
+      hint.textContent=cy.nodes().length?'Select a box or choose a node above to enable direction. Click an arrow for evidence.':'No connections match this filter.'
+      return
+    }
+    if(node.isNode())pick.value=node.id()
     let keep=node
     if(node.isNode()){
       if([1,3].includes(focus.selectedIndex))keep=keep.union(node.predecessors())
       if([2,3].includes(focus.selectedIndex))keep=keep.union(node.successors())
       if(!focus.selectedIndex)keep=cy.elements()
-    }else keep=node.closedNeighborhood().union(node.connectedNodes())
+      const count=keep.nodes().length-1
+      const meaning=['all other nodes','possible upstream dependencies','possible downstream consumers','connected nodes'][focus.selectedIndex]
+      hint.textContent=node.data('label')+' · '+count+' '+meaning
+    }else{
+      keep=node.union(node.connectedNodes())
+      hint.textContent=node.source().data('label')+' → '+node.target().data('label')+' · '+node.data('kind')
+    }
     cy.elements().difference(keep).addClass('dim');node.addClass('chosen')
     el(info,'b',node.data('label')||node.data('kind'))
     if(node.data('type')==='project')
@@ -214,7 +247,7 @@ function topology(p){
   function draw(){
     if(cy){cy.destroy();graphs=graphs.filter(g=>g!==cy)}
     node=null
-    const colors={Observed:'#74e0bd',Declared:'#86b8ff',Inferred:'#eeb766',Native:'#c4a4ff'}
+    pick.length=1
     const nodes=new Map(),edges=[]
     const id=(type,name)=>{
       if(grouping.selectedIndex && type==='container'){
@@ -236,19 +269,24 @@ function topology(p){
         edge(start,via,kind,r);edge(via,view,kind,r);edge(view,target,kind,r)
       }else edge(start,target,kind,r)
     }
+    for(const {data:n} of nodes.values())el(pick,'option',n.label+' · '+n.type).value=n.id
     cy=cytoscape({container:area,elements:[...nodes.values(),...edges],minZoom:.15,maxZoom:3,
       style:[
-        {selector:'node',style:{label:'data(label)',color:'#eff5ff','font-size':12,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':'#263d55','text-wrap':'ellipsis','text-max-width':112}},
-        {selector:'node[type="path"]',style:{'background-color':'#18554d'}},
-        {selector:'node[type="unit"]',style:{'background-color':'#4c4167'}},
+        {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':12,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
+        {selector:'node[type="path"]',style:{'background-color':color('path')}},
+        {selector:'node[type="unit"]',style:{'background-color':color('unit')}},
         {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
         {selector:'edge[kind="Inferred"]',style:{'line-style':'dashed'}},
         {selector:'.dim',style:{opacity:.18}},{selector:'node.chosen',style:{'border-color':'white','border-width':2}}],
       layout:{name:'breadthfirst',directed:true,padding:26,spacingFactor:1.04}})
     graphs.push(cy)
+    const graph=cy
+    const resize=new ResizeObserver(()=>{if(!graph.destroyed())graph.resize().fit(undefined,28)})
+    resize.observe(area)
+    graph.on('destroy',()=>resize.disconnect())
     cy.on('tap',e=>{node=e.target===cy?null:e.target;highlight()})
     highlight()
-    if(!edges.length)info.textContent='No matching connections'
+
   }
   draw()
 }

@@ -56,6 +56,11 @@ This is development history, not step 10 snapshot retention or drift.
 
 ## 9E · Relationships
 
+Select a box or use the node menu to enable direction. Upstream follows
+incoming paths and Downstream follows outgoing paths. Clear resets selection.
+The legend explains parallel evidence and the limits of inferred connections.
+The graph refits when its panel changes size. The map palette lives in lab.css.
+
 Nodes use typed identities within one environment. Arrows lead from a
 queried resource toward a matching subject. Observed namespace mounts and
 declared binds can coexist. An inferred path through a producer and shared
