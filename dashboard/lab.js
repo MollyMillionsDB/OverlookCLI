@@ -64,6 +64,7 @@ function model(){
 }
 function alerts(d){
   const list=[]
+  for(const [k,v] of Object.entries(d.sources||{}))if(v===null)list.push(k+' · source unavailable')
   if(mode==='Stale')list.push('Snapshot is stale')
   for(const [name,r] of Object.entries(d.coverage))if(r.status!=='ok')list.push(name+' · '+r.status)
   for(const m of d.monitors){
@@ -78,9 +79,10 @@ function alerts(d){
 function overview(p){
   const g=box(p,'grid'),issues=alerts(data),h=data.history.at(-1),cs=data.checks.filter(r=>r.kind==='container')
   stat(g,'Attention',issues.length,null,issues.length?'warn':'accent')
-  stat(g,'Healthy checks',cs.filter(r=>r.assessment==='healthy').length+' / '+cs.length)
+  stat(g,'Healthy checks',cs.length?cs.filter(r=>r.assessment==='healthy').length+' / '+cs.filter(r=>r.health||['healthy','unhealthy','starting'].includes(r.assessment)).length:'—')
   stat(g,'CPU usage',pct(h?.cpu),h?.cpu)
   stat(g,'Memory used',pct(h?.memory),h?.memory)
+  if(!cs.length)el(p,'p','No container evidence in this sample.','warn')
   el(p,'p',cs.filter(c=>c.assessment==='running_unchecked').length+' running without health checks.','muted')
   issues.forEach(v=>el(p,'div',v,'warn note'))
 }
@@ -95,6 +97,7 @@ function host(p){
     line(p,r.name.toUpperCase()+' pressure · 60s',pct(r.avg60))
 }
 function chart(p){
+  if(data.history.length<3)el(p,'p','Short capture · '+data.history.length+' points. Longer history requires repeated sampling.','muted')
   const metrics={'CPU':'cpu','Memory':'memory','CPU pressure':'cpu_psi','I/O pressure':'io_psi','Memory pressure':'memory_psi'}
   const bar=box(p,'stack'),key=select(bar,'Metric',Object.keys(metrics),draw),span=select(bar,'Window',['60 min','15 min','5 min'],draw)
   const chart=box(p),caption=el(p,'small')
@@ -118,6 +121,10 @@ function chart(p){
       prev=s.at
     }
     path(d,'#74e0bd',3)
+    for(const s of points)if(s[field]!=null&&points.length<10){
+      const x=540*(s.at-start)/(end-start),y=166-160*s[field]/max
+      path('M'+(x-4)+' '+y+'h8','#74e0bd',6)
+    }
     const show=s=>caption.textContent=new Date(s.at*1000).toISOString().slice(11,16)+' UTC · '+pct(s[field])+'   /   scale 0–'+max+'%'
     if(points.length)show(points.at(-1))
     svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),at=start+(end-start)*(e.clientX-r.left)/r.width
@@ -140,7 +147,8 @@ function inventory(p){
 }
 function mounts(p){
   el(p,'p','Capacity is sampled on local root only.','muted')
-  for(const m of data.mounts)detail(p,m.namespace+'  ·  '+m.target+'  /  '+m.type+'  /  '+(m.readonly?'ro':'rw'),m)
+  for(const m of data.mounts)if(m.present===false)line(p,m.namespace+' · '+m.target,'Not observed','warn')
+  else detail(p,m.namespace+'  ·  '+m.target+'  /  '+m.type+'  /  '+(m.readonly?'ro':'rw'),m)
   el(p,'p','Shared views','over')
   for(const e of data.relationships.filter(e=>e.via))line(p,e.via+' → '+e.subject,e.view+' · inferred')
 }
@@ -155,6 +163,13 @@ function monitoring(p){
   el(p,'small','Last recorded results only. Native monitoring owns notifications.')
 }
 function coverage(p){
+  if(data.scope){
+    detail(p,'Scope · mounted namespaces',data.scope.mounts)
+    detail(p,'Scope · broad search',data.scope.inventory)
+    line(p,'Inventory captured',new Date(data.inventory_at*1000).toISOString())
+  }
+  for(const [name,value] of Object.entries(data.sources||{}))
+    line(p,name,value==null?'unavailable':'loaded',value==null?'warn':'accent')
   for(const [name,c] of Object.entries(data.coverage))line(p,name,[c.status,...c.reasons].join(' · '),tone(c.status))
   for(const r of [...data.relationships,...data.checks])if(r.relation==='coverage'||r.kind==='coverage')detail(p,'Scope · '+(r.relation?'relationships':'checks'),r)
 }
@@ -239,7 +254,8 @@ function services(p){
   function draw(){
     list.replaceChildren()
     const matches=t=>t.toLowerCase().includes(q.value.toLowerCase())
-    const entries=launcher(config,data)
+    const live=(imported?.sources?.services||[]).map(([name,group,url,container],i)=>[name,group,config[i%config.length][2],url,container])
+    const entries=launcher(imported?live:config,data)
     for(const group of new Set(entries.map(e=>e.group))){
       const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group))
       if(!rows.length)continue
@@ -254,19 +270,22 @@ function services(p){
         el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
       }
     }
+    if(q.value&&imported)for(const item of data.sources?.kb?.items||[])
+      if(matches(item.name+' '+item.home))line(list,item.name,item.home)
     if(q.value)for(const [name,md] of Object.entries(docs))if(matches(name+' '+md))detail(list,'KB · '+name,{document:md})
     if(!list.children.length)el(list,'p','No local matches')
   }draw()
   el(p,'small','Status describes the backing container. HTTP availability is untested.')
 }
 function transferPanel(p){
-  const rows=transfers({result:'success',arguments:{torrents:['Debian live','Open movies','Public domain books','Map tiles','Linux archive','Museum audio'].map((name,i)=>({
+  const rows=transfers(imported?data.sources.rpc:{result:'success',arguments:{torrents:['Debian live','Open movies','Public domain books','Map tiles','Linux archive','Museum audio'].map((name,i)=>({
     name:name+(mode==='Long data'?long:''),percentDone:[.72,.38,1,.91,1,1][i],status:[4,4,6,4,0,6][i],
     rateDownload:[12,5,0,2,0,0][i]*1048576,rateUpload:i===4?0:i*125000,uploadRatio:[.8,.12,4.1,-1,7.2,2][i]}))}})
   const s=select(box(p,'stack'),'Order',['Active','Best ratio','Lowest ratio'],draw),list=box(p)
   function draw(){
     list.replaceChildren()
     const sorted=s.selectedIndex?rows.filter(r=>r.ratio!=null).sort((a,b)=>(a.ratio-b.ratio)*(s.selectedIndex===1?-1:1)):rows.filter(r=>r.active)
+    if(!sorted.length)el(list,'p','No matching transfers','muted')
     for(const r of sorted.slice(0,5)){
       line(list,r.name,Math.round(r.progress)+'%','accent');meter(list,r.progress)
       el(list,'small','↓ '+(r.down/1048576).toFixed(1)+' MiB/s   ↑ '+(r.up/1024).toFixed(0)+' KiB/s   ·   Ratio '+(r.ratio??'—'))
@@ -276,14 +295,27 @@ function transferPanel(p){
 function news(p,priv){
   const titles=priv?['Open film collection','Creative Commons sound library','Public domain archive','Regional maps']:
     ['Designing tools that last','Inside a compressed filesystem','How a kernel schedules work','Preserving the early web']
-  const rows=feed('<rss><channel>'+titles.map(t=>'<item><title>'+t+'</title></item>').join('')+'</channel></rss>',priv)
+  const rows=imported?data.sources[priv?'tracker':'news']:feed('<rss><channel>'+titles.map(t=>'<item><title>'+t+'</title></item>').join('')+'</channel></rss>',priv)
+  if(!rows.length)el(p,'p','No headlines')
   rows.forEach((r,i)=>{
     const row=line(p,r.title+(mode==='Long data'?long:''),'0'+(i+1))
-    if(r.url){const a=el(row,'a','Discussion');a.href=r.url;a.rel='noreferrer';a.target='_blank'}
+    if(r.url&&/^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/.test(r.url)){const a=el(row,'a','Discussion');a.href=r.url;a.rel='noreferrer';a.target='_blank'}
   })
-  el(p,'small',priv?'Private feed · titles only':'Sample headlines · offline')
+  el(p,'small',priv?'Private feed · titles only':imported?'Hacker News · captured':'Sample headlines · offline')
 }
 function work(p){
+  if(imported){
+    const kb=data.sources.kb,items=kb.items.filter(x=>x.status)
+    const labels=[...new Set(['in-progress','idea','interested','done',...items.map(r=>r.status),'All'])]
+    const s=select(box(p,'stack'),'Project status',labels,drawActual),list=box(p)
+    function drawActual(){
+      list.replaceChildren()
+      const rows=items.filter(r=>s.value==='All'||r.status===s.value)
+      el(list,'small',rows.length+' entries · '+kb.skipped+' skipped during collection')
+      for(const row of rows)line(list,row.name,row.home+' · '+row.status)
+    }
+    drawActual();return
+  }
   const s=select(box(p,'stack'),'Project status',['Active','Planned','Paused','Done','All'],draw),list=box(p)
   function draw(){list.replaceChildren();for(const r of projects(docs['Work view']))
     if(s.value==='All'||r.status===s.value.toLowerCase())line(list,r.name+(mode==='Long data'?long:''),r.status,'accent')}
@@ -341,13 +373,18 @@ file.onchange=async()=>{
     const d=JSON.parse(await f.text())
     if(!Number.isSafeInteger(d.at)||!d.history?.length||d.history.at(-1).at!==d.at||
        !Object.keys(fixture.coverage).every(k=>Array.isArray(d[k])&&d.coverage[k].status))throw Error()
+    activate(d)
+  }catch{ $('#reset').click();$('footer').textContent='Invalid dashboard sample. Use the output of dashboard.sample.' }
+}
+function activate(d){
     imported=d
+    docs=d.sources?.kb?.docs||{}
+    $('footer').textContent='Private snapshot · no automatic refresh or writes. Reset for synthetic data.'
     const age=Date.now()/1000-d.at
     $('#scenario').value=age<0||age>180?'Stale':'Normal';$('#scenario').disabled=true
     $('header .tag').textContent='Local snapshot · '+d.environment
     $('header span:last-child').textContent=new Date(d.at*1000).toISOString()
-    current='Overview';$('#pair').value='';render()
-  }catch{ $('#reset').click();$('footer').textContent='Invalid dashboard sample. Use the output of dashboard.sample.' }
+    render()
 }
 function render(){
   graphs.forEach(g=>g.destroy());graphs=[]
@@ -362,8 +399,20 @@ function render(){
     if(mode==='Empty'){el(p,'p','No records in this sample.','muted');continue}
     if(mode==='Failure'&&!Object.hasOwn(groups.Infrastructure,name)){el(p,'p','Source unavailable. Retry with the next sample.','bad note');continue}
     if(imported && !Object.hasOwn(groups.Infrastructure,name)){
-      el(p,'p','Only infrastructure components are available for a local sample. Reset to explore other fixtures.','muted');continue
+      const key=({Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
+      const src=imported.sources||{}
+      if(name==='Tasks'){
+        el(p,'p','No shared task document connected. Switch to synthetic mode for disposable edits.','muted');continue
+      }
+      if(src[key]==null&&!(name==='Launcher'&&src.kb)){
+        el(p,'p',key in src?'Source unavailable at capture.':'Source disabled for this capture.','warn note');continue
+      }
+      if(name==='Documents'&&!Object.keys(docs).length){
+        el(p,'p','No selected sections available.','muted');continue
+      }
     }
+    if(imported&&data.coverage.relationships.status!=='ok'&&['Topology','Mounts'].includes(name))
+      el(p,'p','Incomplete relationship search · inspect Coverage.','warn note')
     if(mode==='Stale')el(p,'p','Historical sample · current state unknown.','warn note')
     if(mode==='Partial')el(p,'p','Incomplete sample · some evidence unavailable.','warn note')
     try{panels[name](p)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
@@ -376,4 +425,7 @@ $('#reset').onclick=()=>{
   $('header .tag').textContent='●  Synthetic data';$('header span:last-child').textContent='ATLAS / 11:00 UTC'
   $('footer').textContent=originalFooter
   reset();for(const id of ['scenario','size','pair'])$('#'+id).selectedIndex=0;render()}
-render()
+if(captured){
+  button($('.tools'),'Server snapshot',()=>activate(captured),'active')
+  activate(captured)
+}else render()

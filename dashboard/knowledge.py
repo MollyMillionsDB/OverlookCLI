@@ -1,0 +1,94 @@
+"""Read bounded, opt-in Markdown metadata. Never follow links or publish a vault."""
+import re
+import stat
+from pathlib import Path
+from urllib.parse import unquote
+
+
+def read_note(root, relative, limit):
+    path = root
+    for part in Path(relative).parts:
+        if part in ("..", ".", "") or Path(part).anchor:
+            raise ValueError()
+        path = path / part
+        if path.is_symlink():
+            raise ValueError()
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise ValueError()
+    with path.open("rb") as stream:
+        return stream.read(limit).decode("utf-8-sig", "ignore")
+
+
+def metadata(text):
+    """Only accept uncomplicated top-level scalars, fail closed on ambiguity."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    fields = {}
+    for line in lines[1:]:
+        if line == "---":
+            return fields
+        if not line.strip() or line.lstrip().startswith("#") or line.lstrip().startswith("- "):
+            continue
+        match = re.fullmatch(r"([a-zA-Z0-9_-]+):\s*(.*)", line)
+        if not match:
+            raise ValueError()
+        key, value = match.groups()
+        key = key.lower()
+        if key in fields:
+            raise ValueError()
+        fields[key] = value.strip().strip("'\"")
+    raise ValueError()
+
+
+def knowledge(root, areas, sections):
+    root = Path(root)
+    if not root.is_absolute() or root.is_symlink():
+        raise ValueError()
+    index = read_note(root, "INDEX.md", 262144)
+    if len(index.encode()) >= 262144:
+        raise ValueError()
+    homes, items, docs = set(), [], {}
+    skipped = 0
+    count = 0
+    # The structural index must list each home before its subjects.
+    for link in re.findall(r"\]\(([^)]+\.md)\)", index):
+        rel = unquote(link)
+        parts = rel.split("/")
+        if (len(parts) not in (2, 3) or parts[0][:5] not in areas
+                or not re.fullmatch(r"\d\d-\d\d .+", parts[0])
+                or any(not part or part.startswith(".") or "\\" in part for part in parts)):
+            continue
+        subject = bool(re.match(r"^\d\d\.\d\d ", parts[-1]))
+        folder = "/".join(parts[:-1])
+        if len(parts) == 3 and parts[0] not in homes:
+            continue
+        if subject and folder not in homes:
+            continue
+        count += 1
+        if count > 512:
+            skipped += 1
+            break
+        try:
+            text = read_note(root, rel, 8192)
+            fields = metadata(text)
+            if fields.get("visibility", "normal" if subject else "") != "normal":
+                continue
+            if not subject:
+                homes.add(folder)
+                continue
+            name = parts[-1][:-3]
+            status = fields.get("status", "")
+            if not re.fullmatch(r"[a-z-]{0,32}", status):
+                status = ""
+            items.append(dict(name=name, home=parts[1], status=status))
+            section = sections.get(name[:5])
+            if section and len(docs) < 12:
+                match = re.search(r"^## "+re.escape(section)+r"\r?\n(.*?)(?=^#{1,2} |\Z)", text, re.M | re.S)
+                if match and (match.end() < len(text) or len(text.encode()) < 8188):
+                    docs[name] = "## "+section+"\n"+match[1].strip()[:3000]
+        except (OSError, ValueError):
+            skipped += 1
+    if not homes:
+        raise ValueError()
+    return dict(items=items, docs=docs, skipped=skipped)

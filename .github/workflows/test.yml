@@ -56,6 +56,9 @@ jobs:
           sudo install -m 600 /tmp/monitor-fixture.json /var/lib/overlook-fs-monitor/status.json
           sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; raw=sys.stdin.read(); r=json.loads(raw)["results"]["monitors"]; assert r["status"]=="ok" and r["data"][0]["last_health"]=="healthy" and r["data"][0]["freshness"]=="fresh" and "CANARY" not in raw'
           sudo cmp /tmp/monitor-fixture.json /var/lib/overlook-fs-monitor/status.json
+          capture_id=$(python -c 'import uuid; print(uuid.uuid4().hex)')
+          bash dashboard/capture.sh "$capture_id" e30= example L21udC9leGFtcGxl
+          test -s "/tmp/lab-$capture_id/review.html"
           sudo chmod 666 /var/lib/overlook-fs-monitor/status.json
           test "$(sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; print(json.load(sys.stdin)["results"]["monitors"]["status"])')" = denied
           sudo rm /var/lib/overlook-fs-monitor/status.json

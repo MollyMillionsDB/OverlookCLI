@@ -67,6 +67,16 @@ const {pathToFileURL}=require('node:url')
     await page.setInputFiles('#sample',{name:'sample.json',mimeType:'application/json',buffer:Buffer.from(json)})
     await page.waitForSelector('header .tag:has-text("Local snapshot")')
     assert.ok(await page.isDisabled('#scenario'))
+    await page.evaluate(()=>{
+      activate({...fixture,sources:{services:[['Archive','Apps','https://example.invalid','reader']],
+        kb:{items:[{name:'Integration',status:'in-progress',home:'Review'}],docs:{Selected:'## Summary\nOnly this'},skipped:0},
+        rpc:null,news:[{title:'Headline',url:null}]}})
+      for(const [name,expected] of Object.entries({Projects:'Integration',Documents:'Only this',Launcher:'Archive',
+          Transmission:'Source unavailable',TorrentLeech:'disabled','Hacker News':'Headline',Tasks:'No shared task'})){
+        current=name;render()
+        if(!$('article').textContent.includes(expected))throw Error(name)
+      }
+    })
     await page.click('#reset')
     assert.deepEqual(errors,[])
     console.log('16 components × 7 scenarios × 2 widths, graph, editing, search, privacy and mobile passed')

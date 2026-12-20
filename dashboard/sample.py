@@ -12,7 +12,7 @@ FIELDS = {
     "docker": "name state image project service policy restarts health",
     "checks": "kind name state health assessment restarts load substate last_result last_trigger next_trigger sample avg10 avg60 avg300 docker_complete systemd_complete containers units docker_count systemd_count",
     "monitors": "name last_health freshness age_s max_age_s checked_at observed_count unknown_count stable_count delivery_status",
-    "mounts": "namespace target type device readonly root source host_candidates host_match",
+    "mounts": "namespace target present type device readonly root source host_candidates host_match",
     "relationships": "relation query path subject via view evidence destination state readonly docker_complete host_mounts_complete systemd_complete namespaces_complete containers units container_count namespace_count unit_count uninspected",
 }
 
