@@ -271,3 +271,45 @@ widths. Browser checks cover panel overflow, navigation at six widths,
 context after refresh, privacy and live-mode rendering with simulated input.
 Inspect real source coverage and job evidence separately. No automatic
 production promotion follows a passing test.
+
+## Live review 9J.27–31
+
+Launcher shows links and KB search results. Coverage lists containers without
+a confirmed mapping. A manual root link wins for its scheme, host and port.
+An eligible proxy URL is still offered when its backend is unknown. To give
+a discovered URL a private display name, search aliases or an explicit
+container mapping, add this object to the private review configuration.
+
+```json
+{
+  "route_overrides": {
+    "https://books.lab.invalid": {
+      "name": "Library",
+      "aliases": ["bookshelf", "catalog"],
+      "container": "reader"
+    }
+  }
+}
+```
+
+All three fields are optional. Use the exact URL from Coverage. An override
+cannot add a route or waive exclusions. Omit container to keep automatic
+exact upstream matching. An explicit mapping is operator input, even when
+the container is absent. Topology keeps the original declared upstream.
+Search aliases carry no identity or health claim. Keep all labels nonsecret.
+
+Storage distinguishes unique targets from mount layers and separates fusectl
+from FUSE data views. Maps start at a readable scale. Pan, select a node or
+choose Fit for an overview. Resources without edges are listed separately.
+Comparison charts summarize each series independently and leave gaps in
+missing samples. The time span describes the sample window, including gaps.
+
+During loss of fresh responses the lab shows the last successful contact
+and retains historical values. Reconnect retries immediately. Automatic
+retries continue every 15 seconds. This cannot restart an SSH tunnel or
+expired lab. Restart the temporary session and open its new URL if needed.
+
+For live acceptance, check a private alias, unknown backend, storage totals,
+dense map and held filter across refresh. Leave the same lab running for at
+least 15 minutes. Compare both series and inspect timestamps across inventory
+updates. Use the isolated browser test for connection loss and recovery.

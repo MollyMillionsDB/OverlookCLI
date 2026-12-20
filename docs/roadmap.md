@@ -76,7 +76,11 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
 - 9J.21–22 job supervision, coverage, relationship lists and focused maps.
 - 9J.23–25 component densities, accessible history, grouped resources, shared
   feeds and regression checks. See dashboard/README.md for limitations.
-- 9J.26 pending. Repeat live browser audit after an operator-approved rc7
-  install and lab restart. Check failed service versus waiting timer, routes
-  with unresolved backends, storage scope, KB counts, history, retained
-  filters and narrow navigation. Require owner acceptance before 9K.
+- 9J.26 rc7 live review completed. Inventory comparisons matched. The
+  temporary connection was lost before sustained history could be assessed.
+- 9J.27–30 implemented. Private route overrides and URL-first search, storage
+  classification, connected maps, chart summaries and recovery. Synthetic
+  tests cover missing samples, alias policy and manual and automatic recovery.
+- 9J.31 pending sustained live validation and owner acceptance. Use the
+  dashboard README checklist with the updated lab and existing rc7 CLI.
+  Keep native scheduling and notifications unchanged. Hold 9K assembly.

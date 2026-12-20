@@ -35,6 +35,27 @@ class Live(unittest.TestCase):
             Path(tmp, "example.conf").write_text(conf)
             self.assertEqual(inventory(tmp)["routes"], rows)
 
+    def test_private_route_identity(self):
+        url = "https://app.lab.invalid"
+        route = dict(host="app.lab.invalid", url=url, upstream="gateway")
+        override = dict(name="Reader", aliases=["library"], container="worker", ignored="CANARY")
+        cfg = dict(dns_suffix="lab.invalid", route_overrides={url: override})
+        apps = [{"name": "worker"}]
+        result = launcher(cfg, [route], apps)
+        self.assertEqual(result[0][0], "Reader")
+        self.assertEqual(result[0][3:], ["worker", 2, ["library"], "configured"])
+        self.assertNotIn("CANARY", json.dumps(result))
+        self.assertFalse(launcher(cfg, [], apps))
+        self.assertFalse(launcher(dict(cfg, exclude_hosts=[route["host"]]), [route], apps))
+        self.assertFalse(launcher(dict(cfg, dns_suffix="other.invalid"), [route], apps))
+        cfg["services"] = [["Manual", "Apps", url + "/", "worker"]]
+        entries = launcher(cfg, [route, dict(route, url=url+":8443")], apps)
+        self.assertEqual([x[2] for x in entries], [url+"/", url+":8443"])
+        self.assertEqual(entries[1][3], "")
+        override["aliases"] = "invalid"
+        with self.assertRaises(ValueError):
+            launcher(dict(cfg, services=[]), [route], apps)
+
     def test_schedules(self):
         timer = dict(kind="unit", name="x.timer", assessment="waiting",
                      last_trigger=time.strftime("%a %Y-%m-%d %H:%M:%S %Z", time.localtime()))

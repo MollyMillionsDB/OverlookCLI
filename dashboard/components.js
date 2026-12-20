@@ -60,7 +60,11 @@ function freshness(p,name){
     const issue=c?c.status!=='ok'&&c.status:data.sources[key]==null&&'unavailable'
     const tag=el(row,'small',key+' · '+(issue||(at?elapsed(Date.now()/1000-at):'unknown')),issue?'warn':'muted')
     if(at)tag.title=localTime(at)
-    if(at&&!issue)Object.assign(tag.dataset,{observed:at,source:key,ttl:c?.ttl||({kb:420,proxy:420,news:1020,tracker:1020,rpc:100})[key]||660})
+    if(at&&!issue){
+      const ttl=c?.ttl||({kb:420,proxy:420,news:1020,tracker:1020,rpc:100})[key]||660
+      Object.assign(tag.dataset,{observed:at,source:key,ttl})
+      if(Date.now()/1000-at>ttl){tag.className='warn';tag.textContent+=' · stale'}
+    }
   }
 }
 function endpoint(address,port){

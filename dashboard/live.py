@@ -36,13 +36,21 @@ GROUPS = {
 def launcher(config, routes, docker):
     manual = services(config.get("services", []))
     suffix = config.get("dns_suffix", "").lower()
-    seen = {urlsplit(row[2]).hostname for row in manual}
+    # Manual root links supersede the same origin only. Preserve alternate ports.
+    def origin(url):
+        target = urlsplit(url)
+        return (target.scheme, target.hostname, target.port or (443 if target.scheme == "https" else 80))
+
+    seen = {origin(row[2]) for row in manual if urlsplit(row[2]).path in ("", "/")}
+    overrides = config.get("route_overrides", {})
+    if not isinstance(overrides, dict):
+        raise ValueError("Invalid route overrides")
     names = {row["name"] for row in docker}
     by_url = {}
     for route in routes:
         host, url = route["host"], route["url"]
         target = urlsplit(url)
-        if (suffix and host.endswith("."+suffix) and host not in seen
+        if (suffix and host.endswith("."+suffix) and origin(url) not in seen
                 and target.hostname == host and target.scheme == "https"
                 and not (target.username is not None or target.query or target.fragment or target.path)
                 and host not in config.get("exclude_hosts", [])):
@@ -50,7 +58,18 @@ def launcher(config, routes, docker):
     for url, backends in sorted(by_url.items()):
         backend = next(iter(backends)) if len(backends) == 1 else None
         name = backend if backend in names else ""
-        manual.append([urlsplit(url).netloc, "Proxy routes · unverified", url, name, 2])
+        rule = overrides.get(url, {})
+        if not isinstance(rule, dict):
+            raise ValueError("Invalid route override")
+        title = rule.get("name", urlsplit(url).netloc)
+        aliases = rule.get("aliases", [])
+        name = rule.get("container", name)
+        if (not isinstance(aliases, list) or len(aliases) > 16 or not title
+                or not all(isinstance(x, str) and len(x) <= 128 and (not x or x.isprintable())
+                           for x in [title, name, *aliases])):
+            raise ValueError("Invalid route labels")
+        manual.append([title, "Proxy routes · unverified", url, name, 2, aliases,
+                       "configured" if "container" in rule else "upstream"])
     return manual
 
 

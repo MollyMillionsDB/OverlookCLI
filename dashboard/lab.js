@@ -148,26 +148,32 @@ function chart(p){
     const end=data.history.at(-1)?.at,start=end-parseInt(duration)*60,field=metrics[metric]
     const rows=data.history.filter(s=>s.at>=start),values=rows.map(s=>s[field]).filter(Number.isFinite)
     plot?.destroy();charts=charts.filter(c=>c!==plot);area.replaceChildren()
-    area.hidden=values.length<2
-    caption.textContent=values.length+' readings · '+(values.length?'latest '+pct(rows.at(-1)[field]):'No values for this metric')
+    const extra=field==='cpu'?'memory':'cpu',label=extra==='cpu'?'CPU':'Memory'
+    function summary(title,k){
+      const nums=rows.map(s=>s[k]).filter(Number.isFinite)
+      if(!nums.length)return title+' · No values'
+      return title+' · '+nums.length+' readings · latest '+pct(rows.at(-1)[k])+' · low '+pct(Math.min(...nums))+
+        ' · mean '+pct((nums.reduce((a,b)=>a+b)/nums.length).toFixed(1))+' · high '+pct(Math.max(...nums))
+    }
+    caption.style.whiteSpace='pre-line'
+    caption.textContent=summary(metric,field)+(compare.selectedIndex?'\n'+summary(label,extra):'')
+    area.hidden=values.length<2&&(!compare.selectedIndex||rows.filter(s=>Number.isFinite(s[extra])).length<2)
     if(area.hidden){caption.textContent+=' · Waiting for more samples';return}
     const clock=x=>new Date(x*1000).toLocaleTimeString([],{hour12:false})
-    caption.textContent+=' · low '+pct(Math.min(...values))+' · mean '+pct((values.reduce((a,b)=>a+b)/values.length).toFixed(1))+' · high '+pct(Math.max(...values))+' · '+Math.round((end-rows[0].at)/6)/10+' of '+duration+' · local time'
+    caption.textContent+='\n'+Math.round((end-rows[0].at)/6)/10+' of '+duration+' · local time'
     const points=[]
     for(const s of rows){
       const last=points.at(-1)
       if(last&&s.at-last.x>(data.live?35:120))points.push({x:last.x+1,y:null})
       points.push({x:s.at,y:s[field]??null})
     }
-    const extra=field==='cpu'?'memory':'cpu',label=extra==='cpu'?'CPU':'Memory'
     const second=compare.selectedIndex?[{label:label+' %',data:points.map(({x})=>({x,y:null})),
       borderColor:'#94bfff',borderDash:[5,3],borderWidth:2,pointRadius:0}]:[]
     if(second.length){
       const samples=new Map(rows.map(s=>[s.at,s[extra]]))
       for(const point of second[0].data)point.y=samples.get(point.x)??null
     }
-    const canvas=el(area,'canvas');canvas.role='img';canvas.ariaLabel=metric+' · '+caption.textContent
-    caption.textContent=metric+' · '+caption.textContent
+    const canvas=el(area,'canvas');canvas.role='img';canvas.ariaLabel=caption.textContent
     plot=new Chart(canvas,{type:'line',data:{datasets:[{label:metric+' %',data:points,borderColor:'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0},...second]},
       options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'nearest',axis:'x'},
         plugins:{legend:{display:!!second.length,labels:{color:'#c6d5e4'}},tooltip:{callbacks:{title:items=>clock(items[0].parsed.x)}}},
@@ -176,7 +182,7 @@ function chart(p){
     charts.push(plot)
     const table=section(area.parentElement,'Sample values',rows.length)
     table.className='bounded'
-    for(const s of rows)line(table,clock(s.at),pct(s[field])+(second.length?' · '+label+' '+pct(s[extra]):''))
+    for(const s of rows)line(table,clock(s.at),(second.length?metric+' ':'')+pct(s[field])+(second.length?' · '+label+' '+pct(s[extra]):''))
   }
   draw()
 }
@@ -263,14 +269,15 @@ function mounts(p){
   if(data.storage){
     const layers=new Map(),origins=new Map()
     for(const row of data.storage){
-      const label=/^(nfs|cifs|smb|9p|ceph)/.test(row.type)?'Remote':row.type.startsWith('fuse')?'FUSE':
+      const label=/^(nfs|cifs|smb|9p|ceph)/.test(row.type)?'Remote':/^(fuse|fuseblk)(\.|$)/.test(row.type)?'FUSE':
+        row.type==='fusectl'?'Kernel controls':
         row.type==='autofs'?'Automount':row.device?.startsWith('0:')?'Other and kernel filesystems':'Block-backed'
       if(!origins.has(row.device))origins.set(row.device,[])
       origins.get(row.device).push(row.target)
       if(!layers.has(label))layers.set(label,[])
       layers.get(label).push(row)
     }
-    el(p,'div','Host mount table · '+data.storage.length+' layers','over')
+    el(p,'div','Host mount table · '+data.storage.length+' layers · '+new Set(data.storage.map(r=>r.target)).size+' unique targets','over')
     const list=box(p,'bounded')
     for(const [name,rows] of layers){
       const group=section(list,name,rows.length,['Remote','FUSE'].includes(name))
@@ -348,8 +355,10 @@ function coverage(p){
   if(proxy){
     const panel=section(p,'Declared proxy routes · '+proxy.status,proxy.routes.length)
     for(const route of proxy.routes){
-      const match=links.find(r=>new URL(r[2]).href===new URL(route.url).href)
-      line(panel,route.url,route.upstream+' · '+(match?(match[3]?'linked to '+match[3]:'URL only'):'outside launcher policy'))
+      const match=links.find(r=>new URL(r[imported?2:3]).href===new URL(route.url).href)
+      const backend=match?.[imported?3:4]
+      const basis=match?.[6]==='upstream'?'exact upstream':'configured'
+      line(panel,route.url,route.upstream+' · '+(match?(backend?basis+' → '+backend:'URL only'):'outside launcher policy'))
     }
     el(panel,'small','Literal root routes only. Configuration does not prove availability.')
     if(proxy.issues?.length)el(panel,'p',proxy.issues.join(', '),'warn')
@@ -359,6 +368,11 @@ function coverage(p){
   const unmatched=[...mapped].filter(name=>!all.some(c=>c.name===name))
   detail(p,'Launcher · '+links.length+' URLs · '+unmapped.length+' containers without confirmed links',{
     unclassified:unmapped.join(', ')||'None observed','configured but unseen':unmatched.join(', ')||'None observed'})
+  if(unmapped.length){
+    const group=section(p,'Containers without confirmed URL mappings',unmapped.length)
+    el(group,'small','A shortcut can exist without a known backend. Supporting containers may have no browser interface.')
+    for(const c of all)if(!mapped.has(c.name))detail(group,c.name+' · '+(c.project||'Unclassified'),facts(c))
+  }
   for(const row of data.audit||[])detail(p,row.domain.replaceAll('_',' ')+' · '+row.assessment,row)
   if(data.audit?.length)el(p,'p','This comparison uses an additional inventory pass. Changes between samples are possible.','muted')
   if(!data.audit?.length)line(p,'Independent audit',absence('audit'))
@@ -386,7 +400,12 @@ function topology(p){
   const grouping=select(bar,'Group containers',['Containers','Compose projects'],draw)
   const layer=select(bar,'Topology view',['Selected storage','Network membership','Published ports','All binds','Native units','Proxy routes','Docker volumes'],draw)
   const unit=select(bar,'Native unit',Array.from(new Set(data.checks.filter(r=>r.kind==='unit').map(c=>c.name).concat((data.connections||[]).filter(r=>r.unit).map(r=>r.unit)))).sort(),draw)
-  const pick=select(bar,'Select node',['Select a node…'],()=>{node=cy.getElementById(pick.value);if(!node.length)node=null;highlight()})
+  const pick=select(bar,'Select node',['Select a node…'],()=>{
+    node=cy.getElementById(pick.value)
+    if(!node.length)node=null
+    else cy.zoom(Math.max(.95,cy.zoom())).center(node)
+    highlight()
+  })
   const palette=getComputedStyle(p),color=k=>palette.getPropertyValue('--map-'+k).trim()
   const colors={Observed:color('observed'),Declared:color('declared'),Inferred:color('inferred'),Native:color('native')}
   const hint=el(p,'div',null,'muted')
@@ -394,6 +413,7 @@ function topology(p){
   const scope=el(p,'small',null,'muted')
   const area=box(p,'map'),tools=box(p,'stack')
   const links=el(p,'details'),linkTitle=el(links,'summary'),listing=box(links,'bounded')
+  const detached=el(p,'details'),detachedTitle=el(detached,'summary'),unlinked=box(detached,'bounded')
   const legend=box(p,'stack map-key')
   for(const [kind,value] of Object.entries(colors)){
     const item=el(legend,'span',null,'muted')
@@ -412,7 +432,7 @@ function topology(p){
     ['Explore','Drag the background to pan, scroll to zoom, or use Fit. Filtering evidence changes which paths can be traced.']
   ]){const row=el(help,'p',null,'muted');el(row,'strong',title+' · ');el(row,'span',desc)}
   const info=box(p)
-  let cy,node
+  let cy,node,frame
   button(tools,'−',()=>cy?.zoom(cy.zoom()/1.25));button(tools,'+',()=>cy?.zoom(cy.zoom()*1.25))
   button(tools,'Fit',()=>cy?.fit(undefined,32))
   button(tools,'Focus selection',()=>{
@@ -421,7 +441,7 @@ function topology(p){
     cy.fit(subset,38)
     if(cy.zoom()<.85)cy.zoom(.85).center(node)
   })
-  button(tools,'Clear',()=>{node=null;highlight();cy?.fit(undefined,28)})
+  button(tools,'Clear',()=>{node=null;highlight();frame?.()})
   function highlight(){
     if(!cy)return
     info.replaceChildren();cy.elements().removeClass('dim chosen')
@@ -463,8 +483,8 @@ function topology(p){
   bar.prepend(layer)
   function draw(){
     if(cy){cy.destroy();graphs=graphs.filter(g=>g!==cy)}
-    node=null
-    pick.length=1
+    cy=null;node=null;frame=null
+    pick.length=1;info.replaceChildren()
     const nodes=new Map(),edges=[]
     const id=(type,name)=>{
       if(grouping.selectedIndex && type==='container'){
@@ -483,7 +503,7 @@ function topology(p){
     legend.hidden=view!==0
     scope.textContent=[
       'Profile paths · '+(data.scope?.inventory?.targets?.join(' · ')||'Selected storage only'),
-      'Network membership · no traffic inferred','Host ports → container mappings · reachability unknown',
+      'Network membership · no traffic inferred','Containers → published host ports · reachability unknown',
       'Declared bind sources across containers','Direct references for the chosen unit',
       'Configured upstream → URL · reachability and activation unknown',
       'Attached volumes → containers · detached volumes excluded'
@@ -529,12 +549,25 @@ function topology(p){
       button(actions,'Locate '+b,()=>choose(e.target))
       for(const [k,v] of Object.entries(e.row))if(v!=null)line(item,k.replaceAll('_',' '),String(v))
     }
-    for(const key of isolated.slice(0,400))line(listing,nodes.get(key).data.label,'No links in this view')
-    for(const {data:n} of nodes.values())el(pick,'option',n.label+' · '+n.type).value=n.id
-    if(edges.length>800||nodes.size>400){
-      hint.textContent='Map exceeds the interactive limit. Narrow the discovery scope. Inventory remains available.'
-      focus.disabled=true;pick.disabled=true;info.replaceChildren();cy=null;return
+    detached.hidden=!isolated.length
+    detachedTitle.textContent='Resources without links in this view · '+isolated.length
+    unlinked.replaceChildren()
+    for(const key of isolated.slice(0,400)){
+      const n=nodes.get(key).data
+      line(unlinked,n.label,n.type)
+      nodes.delete(key)
     }
+    const limited=edges.length>800||connected.size+isolated.length>400
+    area.hidden=tools.hidden=limited||!edges.length
+    if(area.hidden){
+      legend.hidden=true
+      focus.disabled=pick.disabled=true
+      hint.textContent=limited?'Map exceeds the interactive limit. Narrow the discovery scope. Inventory remains available.':
+        view===6&&data.coverage.connections?.status==='ok'?'No attached Docker volumes observed. Bind mounts appear under All binds.':
+        'No relationships observed in this view. Check filters and Coverage.'
+      return
+    }
+    for(const {data:n} of nodes.values())el(pick,'option',n.label+' · '+n.type).value=n.id
     pick.disabled=false
     // A row per route keeps shared upstreams aligned. The list retains full labels.
     if(view===5&&edges.length){
@@ -548,32 +581,40 @@ function topology(p){
         nodes.get(source).position={x:0,y:68*(index+(targets.size-1)/2)}
         for(const target of targets)nodes.get(target).position={x:296,y:68*index++}
       }
-      let i=0
-      for(const key of isolated)nodes.get(key).position={x:148*(i%3)-8,y:68*(index+1+Math.floor(i++/3))}
     }
     cy=cytoscape({container:area,elements:[...nodes.values(),...edges],minZoom:.15,maxZoom:3,
       style:[
-        {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':14,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
+        {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':15,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
         {selector:'node[type="url"]',style:{width:246,'text-max-width':232,'background-color':color('path')}},
         {selector:'node[type="path"]',style:{'background-color':color('path')}},
         {selector:'node[type="unit"]',style:{'background-color':color('unit')}},
         {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':view===1?'none':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
         {selector:'edge[kind="Inferred"]',style:{'line-style':'dashed'}},
-        {selector:'.dim',style:{opacity:.18}},{selector:'node.chosen',style:{'border-color':'white','border-width':2}}],
+        {selector:'.dim',style:{opacity:.12}},{selector:'node.chosen',style:{'border-color':'white','border-width':4}},{selector:'edge.chosen',style:{width:5,'line-color':'white','target-arrow-color':'white'}}],
       layout:{name:view===5&&edges.length?'preset':view===0||view===4?'breadthfirst':'grid',directed:view!==1,padding:28,spacingFactor:1.04}})
     graphs.push(cy)
     const graph=cy
+    frame=()=>{
+      graph.resize().fit(undefined,28)
+      if(graph.zoom()<.84){
+        // Keep labels legible on entry. Fit remains an explicit overview.
+        const first=graph.nodes().sort((a,b)=>a.position('y')-b.position('y')||a.position('x')-b.position('x'))[0]
+        const x=view===5?Math.max(76,area.clientWidth/2-160):area.clientWidth/2-.95*first.position('x')
+        graph.zoom(.95).pan({x,y:48-.95*first.position('y')})
+        const bounds=graph.elements().renderedBoundingBox()
+        if(bounds.w<=area.clientWidth-16)graph.panBy({x:(area.clientWidth-bounds.w)/2-bounds.x1,y:0})
+        if(bounds.h<=area.clientHeight-16)graph.panBy({x:0,y:(area.clientHeight-bounds.h)/2-bounds.y1})
+        if(!scope.textContent.includes('Pan to explore'))scope.textContent+=' · Pan to explore, Fit for overview'
+      }
+    }
+    frame()
     let width=area.clientWidth,height=area.clientHeight
     const resize=new ResizeObserver(()=>{
       if(graph.destroyed()||(width===area.clientWidth&&height===area.clientHeight))return
       width=area.clientWidth;height=area.clientHeight
-      graph.resize().fit(undefined,28)
+      frame()
     })
     resize.observe(area)
-    if(view===5&&edges.length&&graph.zoom()<.78){
-      graph.zoom(.9).pan({x:Math.max(72,area.clientWidth/2-160),y:42})
-      links.open=true
-    }
     graph.on('destroy',()=>resize.disconnect())
     cy.on('tap',e=>{node=e.target===cy?null:e.target;highlight()})
     highlight()
@@ -591,11 +632,14 @@ function services(p){
   const list=box(p)
   function draw(){
     list.replaceChildren()
-    const matches=t=>t.toLowerCase().includes(q.value.toLowerCase())
+    const matches=t=>t.toLowerCase().includes(q.value.trim().toLowerCase())
     const live=(imported?.sources?.services||[]).map(([name,group,url,container,icon])=>[name,group,config[icon??2][2],url,container])
-    const entries=launcher(imported?live:config,data)
+    const entries=launcher(imported?live:config,data).map((entry,i)=>{
+      const row=imported?.sources?.services?.[i]
+      return {...entry,aliases:row?.[5]||[],configured:row?.[6]==='configured'}
+    })
     for(const group of new Set(entries.map(e=>e.group))){
-      const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group+' '+e.container+' '+e.url))
+      const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group+' '+e.container+' '+e.url+' '+e.aliases.join(' ')))
       if(!rows.length)continue
       el(list,'div',group,'over');const g=box(list,'grid')
       for(const r of rows){
@@ -605,22 +649,13 @@ function services(p){
         const icon=document.createElementNS(svg.namespaceURI,'path')
         icon.setAttribute('d',r.icon);icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width',2);icon.setAttribute('fill','none')
         svg.append(icon);a.append(svg)
-        el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small',r.container||'Backend unresolved','d-block');if(r.container)el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
+        el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small',r.container?(r.configured?'Configured · ':'')+r.container:'URL only','d-block');if(r.container)el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
       }
     }
-    const shortcuts=new Set(entries.map(r=>r.container))
-    const unclassified=containersOf(data).filter(c=>!shortcuts.has(c.name)&&matches(c.name+' '+(c.project||'')))
-    if(unclassified.length){
-      const section=el(list,'details')
-      section.open=!!q.value
-      el(section,'summary','Containers without a confirmed URL mapping · '+unclassified.length)
-      el(section,'small','An address may already appear above. Host aliases and shared backends can hide the container identity.')
-      for(const c of unclassified)detail(section,c.name+' · '+(c.project||'Unclassified'),facts(c))
-    }
+    if(!list.children.length)el(list,'p',q.value?'No matching shortcuts. Check Coverage for container mappings.':'No shortcuts available. Inspect Coverage for route evidence.','muted')
     if(q.value&&imported)for(const item of data.sources?.kb?.items||[])
       if(matches(item.name+' '+item.home))line(list,item.name,item.home)
     if(q.value)for(const [name,md] of Object.entries(docs))if(matches(name+' '+md))detail(list,'KB · '+name,{document:md})
-    if(!list.children.length)el(list,'p','No local matches')
   }draw()
   el(p,'small','Status describes the backing container. HTTP availability is untested.')
 }
@@ -818,8 +853,14 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
   $('#sample').closest('details').hidden=true
   $('#scenario').disabled=true
   $('header .tag').textContent='Connecting…'
-  let latest
-  const refresh=button($('.tools'),'Refresh',()=>{if(latest)activate(latest)},'active')
+  let latest,timer,busy=false,offline=false,lastContact
+  const refresh=button($('.tools'),'Refresh',()=>{
+    if(offline||!latest||Math.abs(Date.now()/1000-latest.generated)>90)poll()
+    else activate(latest)
+  },'active')
+  const contact=el($('header').parentElement,'small',null,'muted')
+  $('header').after(contact)
+  contact.setAttribute('role','status')
   // Keep the age of held observations visible even if the panel is not redrawn.
   function updateAges(){
     for(const tag of document.querySelectorAll('[data-observed]')){
@@ -833,20 +874,28 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
   }
   refresh.disabled=true
   async function poll(){
+    if(busy)return
+    busy=true;clearTimeout(timer)
+    if(offline){refresh.disabled=true;refresh.textContent='Retrying…'}
     try{
       const response=await fetch('state',{cache:'no-store',signal:AbortSignal.timeout(8000)})
       if(!response.ok)throw Error()
-      latest=await response.json()
-      if(!latest.live||Math.abs(Date.now()/1000-latest.generated)>90)throw Error()
-      refresh.disabled=false
-      if(!imported||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
+      const sample=await response.json()
+      if(!sample.live||!Number.isFinite(sample.generated)||Math.abs(Date.now()/1000-sample.generated)>90)throw Error()
+      latest=sample
+      refresh.disabled=false;refresh.textContent='Refresh'
+      if(offline||!imported||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
         !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
       else $('header .tag').textContent='View held · Refresh for latest'
+      offline=false;lastContact=new Date().toLocaleString()
+      contact.textContent=''
     }catch{
-      refresh.disabled=true
+      refresh.disabled=false;refresh.textContent='Reconnect'
       $('header .tag').textContent='Disconnected · current state unknown'
-      if(imported){$('#scenario').value='Stale';render()}
-    }finally{updateAges();setTimeout(poll,15000)}
+      contact.textContent=(lastContact?'Last fresh response · '+lastContact:'No fresh response yet')+' · Retrying every 15 seconds'
+      if(imported&&!offline){$('#scenario').value='Stale';render()}
+      offline=true
+    }finally{busy=false;updateAges();timer=setTimeout(poll,15000)}
   }
   poll()
 }else if(captured){
