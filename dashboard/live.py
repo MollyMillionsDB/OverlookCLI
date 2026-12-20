@@ -263,7 +263,7 @@ def main():
             raise ValueError()
         config.update(json.loads(extra.read_text()))
     cache, events = [None], queue.Queue(maxsize=32)
-    html = build().replace("connect-src 'none'", "connect-src 'self'").encode()
+    html = build(assembly=config.get("assembly") is True).replace("connect-src 'none'", "connect-src 'self'").encode()
     with Server(("127.0.0.1", 8765), handler(token, html, cache)) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Thread(target=pump, args=(events,), daemon=True).start()

@@ -81,6 +81,9 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
 - 9J.27–30 implemented. Private route overrides and URL-first search, storage
   classification, connected maps, chart summaries and recovery. Synthetic
   tests cover missing samples, alias policy and manual and automatic recovery.
-- 9J.31 pending sustained live validation and owner acceptance. Use the
-  dashboard README checklist with the updated lab and existing rc7 CLI.
-  Keep native scheduling and notifications unchanged. Hold 9K assembly.
+- 9J.31 sustained lab review completed. Owner approved branching for
+  comparison. Preserve the baseline on freeze/9j31 at 039e57d.
+- 9K compare Atlas and Ridge on assembly/9k-comparison. Run both against
+  one temporary session before choosing a Home. Shared detail panels,
+  including topology, remain at the lab design. Consider expandable path
+  groups in a separate pass. Production acceptance remains open.

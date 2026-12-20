@@ -81,7 +81,7 @@ def fixture():
     return last
 
 
-def build(review=None):
+def build(review=None, *, assembly=False):
     css = asset("bootstrap.min.css", "3c8f27e6009ccfd710a905e6dcf12d0ee3c6f2ac7da05b0572d3e0d12e736fc8")
     cy = asset("cytoscape.min.js", "14f26e42750a194e5f827e9498c628efc7d411e2a1274126b9ee4e6daffa7694")
     def read(name):
@@ -90,8 +90,15 @@ def build(review=None):
     chart = asset("chart.umd.js", "74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3")
     code = chart.split("//# sourceMappingURL")[0] + "\n;" + cy + "\nconst fixture=" + json.dumps(fixture()).replace("<", "\\u003c") + ";\n"
     code += "const captured=" + json.dumps(review, allow_nan=False).replace("<", "\\u003c") + ";\n"
-    return html.replace("/*code*/", code+read("sources.js")+read("components.js")+read("lab.js"))
+    code += read("sources.js")+read("components.js")+read("lab.js")
+    if assembly:
+        html = html.replace("</style>", read("assembly.css")+"</style>", 1)
+        html = html.replace("<body>", '<body class="assembly">'+read("assembly.html"), 1)
+        html = html.replace("Overlook · Component lab", "Overlook · Home")
+        code += "\n;" + read("assembly.js")
+    return html.replace("/*code*/", code)
 
 
 if __name__ == "__main__":
     Path("Overlook-Lab.html").write_text(build(), encoding="utf-8")
+    Path("Overlook-Compare.html").write_text(build(assembly=True), encoding="utf-8")

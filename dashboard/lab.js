@@ -730,7 +730,7 @@ function knowledge(p){
   draw()
 }
 function taskPanel(p){
-  if(imported?.live){
+  if(imported?.live||document.body.classList.contains('assembly')){
     el(p,'small','Read-only · edit the shared checklist in the KB')
     const rows=tasks(docs['Task list'])
     if(!rows.length)el(p,'p','No checklist items')
@@ -804,6 +804,7 @@ function render(){
   charts.forEach(c=>c.destroy());charts=[]
   graphs.forEach(g=>g.destroy());graphs=[]
   mode=$('#scenario').value;data=model()
+  if(document.body.classList.contains('assembly')&&window.drawAssembly?.())return
   const stage=$('#stage');stage.style.width=$('#size').value;stage.replaceChildren()
   stage.dataset.density=$('#density').value
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===current))
@@ -885,7 +886,7 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
       latest=sample
       refresh.disabled=false;refresh.textContent='Refresh'
       if(offline||!imported||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
-        !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
+        !$('#home :focus')&&!$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
       else $('header .tag').textContent='View held · Refresh for latest'
       offline=false;lastContact=new Date().toLocaleString()
       contact.textContent=''

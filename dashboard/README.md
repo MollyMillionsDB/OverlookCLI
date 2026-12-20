@@ -313,3 +313,23 @@ For live acceptance, check a private alias, unknown backend, storage totals,
 dense map and held filter across refresh. Leave the same lab running for at
 least 15 minutes. Compare both series and inspect timestamps across inventory
 updates. Use the isolated browser test for connection loss and recovery.
+
+## 9K Home comparison
+
+Keep freeze/9j31 as the reference. On assembly/9k-comparison the normal
+build also writes Overlook-Compare.html. Open that file locally for
+synthetic data. The live lab opts in with the private JSON setting
+`"assembly": true`. The default remains the component lab. Use the same
+rc7 installation and temporary tunnel. No deployment or scheduling change.
+
+Switch Atlas and Ridge in the header. Compare finding an alert, opening
+a service, locating an active project, and scanning a feed on the same
+sample. Press / to search services and documents. The offline demo
+previews service shortcuts. Live shortcuts navigate to configured sites.
+Both layouts share detail views and read-only tasks. The illustrated
+time is the sample time. Check narrow widths, unavailable sources and
+held views. Use Refresh to apply the latest observations.
+
+Run `node dashboard/assembly.cjs` after the existing browser suite using
+the same browser environment. It exercises a synthetic local file and
+intercepted loopback responses. Never upload live screenshots or state.
