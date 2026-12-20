@@ -142,7 +142,9 @@ Choose only trusted endpoints and deliberately approved excerpts.
 - rpc is a trusted Transmission RPC URL. Optional auth is user:password.
   Only torrent-get is sent, with one session challenge retry. news enables
   Hacker News RSS. tracker is a private RSS URL. Use verified HTTPS or
-  loopback HTTP. Redirects are rejected. Only titles and validated Hacker
+  loopback HTTP. For interactive reviews set prompt_tracker to true to enter
+  the HTTPS feed URL once at a hidden terminal prompt. Enter skips it. The
+  value is never saved by the capture and is excluded from output. Redirects are rejected. Only titles and validated Hacker
   News discussion links are projected. Titles and transfer names are private.
 - A separate optional ~/.config/overlook/review-tasks.md (mode 600, maximum
   16 KiB) provides checklist lines for test edits. Edits stay in the tab.

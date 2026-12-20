@@ -1,4 +1,6 @@
 """Assemble a private one-shot lab in an empty private working directory."""
+import getpass
+import warnings
 import json
 import os
 import signal
@@ -131,9 +133,24 @@ def capture(config, stream):
         for key in keys:
             sample[key] = more[key]
             sample["coverage"][key] = dict(more["coverage"][key], at=more["at"])
+    prompt_tracker(config)
     sample["source_errors"] = {}
     sample["sources"] = supplement(config, sample["source_errors"])
     return sample
+
+
+def prompt_tracker(config):
+    if config.get("prompt_tracker") is True and not config.get("tracker"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                value = getpass.getpass("Optional private RSS URL (hidden, Enter to skip): ").strip()
+            except (getpass.GetPassWarning, EOFError, OSError):
+                return
+        if value:
+            if urlsplit(value).scheme != "https":
+                raise ValueError()
+            config["tracker"] = value
 
 
 def main():

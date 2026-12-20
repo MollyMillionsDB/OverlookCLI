@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from dashboard.knowledge import knowledge
 from dashboard.providers import rpc, headlines, request
-from dashboard.review import supplement, bounded, merge, services, read_report
+from dashboard.review import prompt_tracker, supplement, bounded, merge, services, read_report
 from io import BytesIO
 
 
@@ -41,6 +41,18 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual([x["relation"] for x in out["relationships"]], ["ancestor_reference", "required_path"])
         with self.assertRaises(ValueError):
             merge(scoped, dict(broad, observed_at="2026-01-02T10:00:00Z"))
+
+    def test_interactive_tracker(self):
+        config = dict(prompt_tracker=True)
+        with patch("dashboard.review.getpass.getpass", return_value=""):
+            prompt_tracker(config)
+            self.assertNotIn("tracker", config)
+        with patch("dashboard.review.getpass.getpass", return_value="https://example.invalid/feed?CANARY"):
+            prompt_tracker(config)
+        self.assertIn("tracker", config)
+        with patch("dashboard.review.getpass.getpass") as ask:
+            prompt_tracker(config)
+            ask.assert_not_called()
 
     def test_input_limits(self):
         for raw in [b"", b"not-json", b" "*8388609]:
