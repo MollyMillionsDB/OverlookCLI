@@ -6,11 +6,22 @@ from unittest.mock import patch
 
 from dashboard.knowledge import knowledge
 from dashboard.providers import rpc, headlines, request
-from dashboard.review import merge, services, read_report
+from dashboard.review import bounded, merge, services, read_report
 from io import BytesIO
 
 
 class ReviewTests(unittest.TestCase):
+    @unittest.skipUnless(hasattr(__import__("signal"), "SIGALRM"), "Linux deadline")
+    def test_safe_diagnostics(self):
+        for exc, label in [(TimeoutError, "deadline exceeded"),
+                           (FileNotFoundError, "vault or index missing"),
+                           (PermissionError, "read permission denied")]:
+            def fail():
+                raise exc("CANARY")
+            errors = {}
+            self.assertIsNone(bounded(fail, 1, errors, "kb"))
+            self.assertEqual(errors, {"kb": label})
+
     def test_scopes_and_ancestor(self):
         scoped = dict(schema_version=1, observed_at="2026-01-01T10:00:00Z",
                       results={"mounts": dict(status="ok", data=[dict(target="/demo", present=False)])})

@@ -87,6 +87,8 @@ def knowledge(root, areas, sections):
                 match = re.search(r"^## "+re.escape(section)+r"\r?\n(.*?)(?=^#{1,2} |\Z)", text, re.M | re.S)
                 if match and (match.end() < len(text) or len(text.encode()) < 8188):
                     docs[name] = "## "+section+"\n"+match[1].strip()[:3000]
+        except TimeoutError:
+            raise
         except (OSError, ValueError):
             skipped += 1
     if not homes:

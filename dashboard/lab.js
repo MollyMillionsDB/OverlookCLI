@@ -64,9 +64,17 @@ function model(){
 }
 function alerts(d){
   const list=[]
-  for(const [k,v] of Object.entries(d.sources||{}))if(v===null)list.push(k+' · source unavailable')
+  for(const [k,v] of Object.entries(d.sources||{}))if(v===null)list.push(k+' · '+(d.source_errors?.[k]||'source unavailable'))
   if(mode==='Stale')list.push('Snapshot is stale')
-  for(const [name,r] of Object.entries(d.coverage))if(r.status!=='ok')list.push(name+' · '+r.status)
+  const affected=[]
+  for(const [name,r] of Object.entries(d.coverage)){
+    if(r.status==='ok')continue
+    if(r.status==='partial'&&r.reasons?.length===1&&r.reasons[0]==='truncated'&&
+       ['checks','relationships'].includes(name)&&d[name].some(c=>c.systemd_complete===false))
+      affected.push(name)
+    else list.push(name+' · '+r.status)
+  }
+  if(affected.length)list.push('Incomplete systemd inventory · '+affected.join(' and '))
   for(const m of d.monitors){
     if(m.freshness!=='fresh')list.push(m.name+' · '+m.freshness)
     if(m.last_health!=='healthy')list.push(m.name+' · last '+m.last_health)
@@ -163,13 +171,14 @@ function monitoring(p){
   el(p,'small','Last recorded results only. Native monitoring owns notifications.')
 }
 function coverage(p){
+  if(data.version)line(p,'Installed CLI',data.version)
   if(data.scope){
     detail(p,'Scope · mounted namespaces',data.scope.mounts)
     detail(p,'Scope · broad search',data.scope.inventory)
     line(p,'Inventory captured',new Date(data.inventory_at*1000).toISOString())
   }
   for(const [name,value] of Object.entries(data.sources||{}))
-    line(p,name,value==null?'unavailable':'loaded',value==null?'warn':'accent')
+    line(p,name,value==null?(data.source_errors?.[name]||'unavailable'):(name==='kb'&&value.origin||'loaded'),value==null?'warn':'accent')
   for(const [name,c] of Object.entries(data.coverage))line(p,name,[c.status,...c.reasons].join(' · '),tone(c.status))
   for(const r of [...data.relationships,...data.checks])if(r.relation==='coverage'||r.kind==='coverage')detail(p,'Scope · '+(r.relation?'relationships':'checks'),r)
 }
@@ -399,6 +408,8 @@ function render(){
     if(mode==='Loading'){el(p,'div',null,'spinner-border spinner-border-sm');el(p,'span','  Loading…');continue}
     if(mode==='Empty'){el(p,'p','No records in this sample.','muted');continue}
     if(mode==='Failure'&&!Object.hasOwn(groups.Infrastructure,name)){el(p,'p','Source unavailable. Retry with the next sample.','bad note');continue}
+    if(imported?.sources?.kb?.origin&&['Projects','Documents','Launcher'].includes(name))
+      el(p,'p',imported.sources.kb.origin,'muted')
     if(imported && !Object.hasOwn(groups.Infrastructure,name)){
       const key=({Tasks:'tasks',Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
       const src=imported.sources||{}
@@ -406,7 +417,7 @@ function render(){
         el(p,'p','No shared task document connected. Switch to synthetic mode for disposable edits.','muted');continue
       }
       if(src[key]==null&&!(name==='Launcher'&&src.kb)){
-        el(p,'p',key in src?'Source unavailable at capture.':'Source disabled for this capture.','warn note');continue
+        el(p,'p',key in src?(data.source_errors?.[key]||'Source unavailable at capture.'):'Source disabled for this capture.','warn note');continue
       }
       if(name==='Documents'&&!Object.keys(docs).length){
         el(p,'p','No selected sections available.','muted');continue

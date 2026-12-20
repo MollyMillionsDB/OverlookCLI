@@ -12,7 +12,7 @@ from .providers import headlines, rpc
 from .sample import project, counters, record
 
 
-def bounded(fn, seconds):
+def bounded(fn, seconds, errors=None, key=None):
     def expired(*_):
         raise TimeoutError()
     before = signal.signal(signal.SIGALRM, expired)
@@ -21,7 +21,16 @@ def bounded(fn, seconds):
         result = fn()
         json.dumps(result, allow_nan=False)
         return result
-    except Exception:
+    except Exception as exc:
+        if errors is not None:
+            errors[key] = next((message for kind, message in (
+                (TimeoutError, "deadline exceeded"),
+                (PermissionError, "read permission denied"),
+                (FileNotFoundError, "vault or index missing"),
+                (NotADirectoryError, "invalid directory"),
+                (ValueError, "unsupported index or home metadata"),
+                (OSError, "filesystem error"),
+            ) if isinstance(exc, kind)), "invalid source configuration")
         return None
     finally:
         signal.alarm(0)
@@ -81,14 +90,14 @@ def checklist(path):
     return "\n".join(line for line in text.splitlines() if line.startswith(("- [ ] ", "- [x] ", "- [X] ")))
 
 
-def supplement(config):
+def supplement(config, errors=None):
     sources = {"services": bounded(lambda: services(config.get("services", [])), 1)}
     task_file = Path.home()/".config/overlook/review-tasks.md"
     if task_file.exists():
         sources["tasks"] = bounded(lambda: checklist(task_file), 2)
     if config.get("vault"):
         sources["kb"] = bounded(lambda: knowledge(config["vault"], config["areas"],
-                                                 config.get("sections", {})), 12)
+                                                 config.get("sections", {})), 12, errors, "kb")
     if config.get("rpc"):
         sources["rpc"] = bounded(lambda: rpc(config["rpc"], config.get("auth")), 10)
     if config.get("tracker"):
@@ -106,7 +115,8 @@ def capture(config, stream):
         local = counters()
         broad = read_report(stream)
         sample = record(db, "review", merge(scoped, broad), local)
-    sample["sources"] = supplement(config)
+    sample["source_errors"] = {}
+    sample["sources"] = supplement(config, sample["source_errors"])
     return sample
 
 
@@ -125,6 +135,8 @@ def main():
     html = build(sample)
     with open("review.html", "x", encoding="utf-8") as dest:
         dest.write(html)
+    for key, reason in sample["source_errors"].items():
+        print(key, reason)
     print("Capture", sample["version"], {k:v["status"] for k,v in sample["coverage"].items()})
     sources = sample["sources"]
     for k in ("services", "kb", "rpc", "news", "tracker"):
