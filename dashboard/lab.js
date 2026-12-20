@@ -254,7 +254,7 @@ function services(p){
   function draw(){
     list.replaceChildren()
     const matches=t=>t.toLowerCase().includes(q.value.toLowerCase())
-    const live=(imported?.sources?.services||[]).map(([name,group,url,container],i)=>[name,group,config[i%config.length][2],url,container])
+    const live=(imported?.sources?.services||[]).map(([name,group,url,container,icon])=>[name,group,config[icon??2][2],url,container])
     const entries=launcher(imported?live:config,data)
     for(const group of new Set(entries.map(e=>e.group))){
       const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group))
@@ -378,7 +378,8 @@ file.onchange=async()=>{
 }
 function activate(d){
     imported=d
-    docs=d.sources?.kb?.docs||{}
+    docs={...d.sources?.kb?.docs}
+    if(typeof d.sources?.tasks==='string')docs['Task list']=d.sources.tasks
     $('footer').textContent='Private snapshot · no automatic refresh or writes. Reset for synthetic data.'
     const age=Date.now()/1000-d.at
     $('#scenario').value=age<0||age>180?'Stale':'Normal';$('#scenario').disabled=true
@@ -399,9 +400,9 @@ function render(){
     if(mode==='Empty'){el(p,'p','No records in this sample.','muted');continue}
     if(mode==='Failure'&&!Object.hasOwn(groups.Infrastructure,name)){el(p,'p','Source unavailable. Retry with the next sample.','bad note');continue}
     if(imported && !Object.hasOwn(groups.Infrastructure,name)){
-      const key=({Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
+      const key=({Tasks:'tasks',Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
       const src=imported.sources||{}
-      if(name==='Tasks'){
+      if(name==='Tasks'&&src.tasks==null){
         el(p,'p','No shared task document connected. Switch to synthetic mode for disposable edits.','muted');continue
       }
       if(src[key]==null&&!(name==='Launcher'&&src.kb)){

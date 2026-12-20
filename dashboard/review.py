@@ -57,17 +57,35 @@ def merge(scoped, broad):
 
 def services(entries):
     rows = []
-    for name, group, url, container in entries:
+    for name, group, url, container, *options in entries:
         target = urlsplit(url)
         if (target.scheme not in ("https", "http") or not target.hostname or target.username is not None
                 or target.query or target.fragment or "\\" in url):
             raise ValueError()
-        rows.append([name, group, url, container])
+        icon = options[0] if options else 2
+        if type(icon) is not int or icon not in range(4):
+            raise ValueError()
+        rows.append([name, group, url, container, icon])
     return rows
+
+
+def checklist(path):
+    if (path.is_symlink() or not path.is_file() or path.stat().st_uid != os.getuid()
+            or path.stat().st_mode & 0o077):
+        raise ValueError()
+    with path.open("rb") as stream:
+        raw = stream.read(16385)
+    if len(raw) > 16384:
+        raise ValueError()
+    text = raw.decode()
+    return "\n".join(line for line in text.splitlines() if line.startswith(("- [ ] ", "- [x] ", "- [X] ")))
 
 
 def supplement(config):
     sources = {"services": bounded(lambda: services(config.get("services", [])), 1)}
+    task_file = Path.home()/".config/overlook/review-tasks.md"
+    if task_file.exists():
+        sources["tasks"] = bounded(lambda: checklist(task_file), 2)
     if config.get("vault"):
         sources["kb"] = bounded(lambda: knowledge(config["vault"], config["areas"],
                                                  config.get("sections", {})), 12)

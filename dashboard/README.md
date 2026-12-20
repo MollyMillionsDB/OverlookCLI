@@ -92,9 +92,66 @@ approval, authenticated document allowlisting and server-side revision
 comparison before saving. Keep agent edits in the same underlying document.
 Full-vault publishing and contextual links are separate decisions.
 
+## 9I · Private capture on Linux
+
+This is a point-in-time review. It does not expose a server or poll on tab
+open. From a trusted checkout, as the ordinary operator, using an already
+installed CLI and existing scoped profile:
+
+    id=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
+    config=$(printf '%s' '{"news":true}' | base64 -w0)
+    targets=$(printf '%s\n' /mnt/example | base64 -w0)
+    bash dashboard/capture.sh "$id" "$config" example "$targets"
+
+Use only non-secret options in that command. The first capture downloads
+pinned CSS and graph assets from GitHub and checks their digests before
+embedding. Every run repeats the download. Only the installed discovery
+binary runs via sudo. Data flows into an ordinary-user process. The host,
+scoped profile and broad inventory are separate reports and may race.
+The broad report supplies checks, containers and relationships. The scoped
+report supplies host, mounts and monitor evidence. Partial results are
+retained. A three-second interval supplies a second CPU point. This does
+not establish trends. Review Coverage before interpreting the graph.
+
+Copy /tmp/lab-ID/review.html over SSH to a private location and open it
+locally. Treat that file as sensitive even after switching to synthetic
+mode. Remove the remote copy after transfer. Reset selects synthetic data.
+Server snapshot reopens the fixed capture. There are no live browser requests.
+No deployment, automatic KB writes or automatic notifications.
+
+Optional private JSON at ~/.config/overlook/review.json must belong to the
+operator with mode 600. It overrides command fields. Keep it outside Git.
+Choose only trusted endpoints and deliberately approved excerpts.
+
+- services is an array of [name, group, HTTP(S) URL, container, optional icon
+  index 0–3]. Use direct links without credentials or URL parameters.
+- vault is the absolute directory of a trusted local Markdown mirror.
+  areas explicitly opts in area ranges, e.g. ["60-69"]. Never include
+  sensitive areas. INDEX.md supplies structural links. Area and topic homes
+  must declare normal visibility before any subjects are read. Only simple
+  scalar frontmatter is supported. Work reads status, not source. Only
+  subject names, homes, status and requested sections reach the browser.
+  sections maps subject IDs to approved level-two headings. Excerpts are
+  bounded to 3,000 characters in the initial 8 KiB. No automatic redaction
+  of approved prose. Do not select sections containing credentials.
+- rpc is a trusted Transmission RPC URL. Optional auth is user:password.
+  Only torrent-get is sent, with one session challenge retry. news enables
+  Hacker News RSS. tracker is a private RSS URL. Use verified HTTPS or
+  loopback HTTP. Redirects are rejected. Only titles and validated Hacker
+  News discussion links are projected. Titles and transfer names are private.
+- A separate optional ~/.config/overlook/review-tasks.md (mode 600, maximum
+  16 KiB) provides checklist lines for test edits. Edits stay in the tab.
+  No shared task document or write backend is assumed.
+
+Missing providers stay disabled. Failed providers are isolated. Check file
+visibility, trusted certificates and endpoint availability privately before
+retrying. Do not paste credentials, raw XML or the private HTML into issues.
+The Linux adapter bounds input sizes and uses deadlines for individual
+sources. Unresponsive kernel filesystem I/O can outlive user-space deadlines.
+
 ## Review gate
 
-9H evaluates usefulness and missing evidence with the owner. Defer Home,
-Work and Infrastructure composition to 9I. Deployment behind Nginx needs a
+9H approved the visual direction. 9I connects real inputs for 9J review.
+Defer Home, Work and Infrastructure composition to 9K. Deployment behind Nginx needs a
 separate access review, live evidence and rollback plan. Native checks and
 delivery retain ownership. No new environments are enrolled.
