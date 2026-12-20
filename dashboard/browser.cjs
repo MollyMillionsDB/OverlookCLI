@@ -47,11 +47,12 @@ const {pathToFileURL}=require('node:url')
       changed.docker.push({name:'new-worker',state:'exited'},{name:'isolated',state:'running'})
       changed.connections.push({container:'new-worker',kind:'network',resource:'floor'},
         {container:'new-worker',kind:'bind',resource:'/spool',destination:'/in',readonly:true})
+      changed.usage.push({name:'late-arrival',cpu:'0%',memory:'0B / 256MiB'})
       changed.sources={services:[]}
       activate(changed)
       for(const name of ['Inventory','Launcher','Topology']){
         current=name;render()
-        for(const label of ['new-worker','isolated'])
+        for(const label of ['new-worker','isolated','late-arrival'])
           if(!$('article').textContent.includes(label))throw Error('Missing resource in '+name)
         if(name==='Launcher'&&$('article a'))throw Error('Invented link')
       }

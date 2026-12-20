@@ -150,6 +150,8 @@ function containersOf(d){
     found.set(row.name,{...found.get(row.name),...row})
   for(const row of d.connections||[])if(row.container&&!found.has(row.container))
     found.set(row.container,{kind:'container',name:row.container})
+  for(const row of d.usage||[])if(!found.has(row.name))
+    found.set(row.name,{kind:'container',name:row.name,observation:'Usage sample only · inventory may have changed'})
   return [...found.values()].sort((a,b)=>a.name.localeCompare(b.name))
 }
 function absence(key){
@@ -225,6 +227,8 @@ function coverage(p){
   if(!data.audit?.length)line(p,'Independent audit',absence('audit'))
   el(p,'small','Comparisons are point-in-time. Unit files may include templates and aliases. A missing link is not a service failure.')
   if(data.version)line(p,'Installed CLI',data.version)
+  const later=all.filter(c=>c.observation)
+  if(later.length)line(p,'Usage only · possible inventory change',later.map(c=>c.name).join(', '),'warn')
   if(data.scope){
     detail(p,'Scope · mounted namespaces',data.scope.mounts)
     detail(p,'Scope · broad search',data.scope.inventory)
@@ -390,7 +394,7 @@ function services(p){
     const live=(imported?.sources?.services||[]).map(([name,group,url,container,icon])=>[name,group,config[icon??2][2],url,container])
     const entries=launcher(imported?live:config,data)
     for(const group of new Set(entries.map(e=>e.group))){
-      const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group))
+      const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group+' '+e.container))
       if(!rows.length)continue
       el(list,'div',group,'over');const g=box(list,'grid')
       for(const r of rows){
@@ -400,7 +404,7 @@ function services(p){
         const icon=document.createElementNS(svg.namespaceURI,'path')
         icon.setAttribute('d',r.icon);icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width',2);icon.setAttribute('fill','none')
         svg.append(icon);a.append(svg)
-        el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
+        el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small',r.container,'d-block');el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
       }
     }
     const shortcuts=new Set(entries.map(r=>r.container))
@@ -557,7 +561,7 @@ function render(){
         el(p,'p','No selected sections available.','muted');continue
       }
     }
-    if(imported&&['Topology','Network'].includes(name)&&data.coverage.connections?.status!=='ok')
+    if(imported&&['Topology','Network','Inventory'].includes(name)&&data.coverage.connections?.status!=='ok')
       el(p,'p','Structural links · '+absence('connections'),'warn note')
     if(imported&&data.coverage.relationships.status!=='ok'&&['Topology','Mounts'].includes(name))
       el(p,'p','Incomplete relationship search · inspect Coverage.','warn note')
