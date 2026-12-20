@@ -42,4 +42,12 @@ Step 6 isolated branch [`step-6-relationships`](https://github.com/MollyMillions
 
 [0.1.0rc5](https://github.com/MollyMillionsDB/OverlookCLI/commit/fb97a8bcf50dfbdcd7915a93a84e01dcfba578c8) fixes both milestone B findings. Broad systemd reads continue in groups of 16 through the listed inventory and retry oversized groups in smaller batches. Time and output limits remain in force. Strict ancestor paths from systemd remain available as `ancestor_reference` in JSON and Python. Summaries omit them. Docker parent binds remain visible because they may expose a subtree.
 
-[Linux CI 50617080681](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50617080681) passed 51 tests on Python 3.10 and 3.14, including a synthetic 273-unit inventory, timeout handling, split retries and ancestor filtering. rc4 remains the last live-verified installation. Next is step 9 dashboard design discussion with the owner before implementation. Deployment requires separate acceptance.
+[Linux CI 50617080681](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50617080681) passed 51 tests on Python 3.10 and 3.14, including a synthetic 273-unit inventory, timeout handling, split retries and ancestor filtering. rc4 remains the last live-verified installation. Deployment requires separate acceptance.
+
+### Step 9 · Component review pending
+
+The owner approved 9A–9G as isolated development. [Component lab](https://github.com/MollyMillionsDB/OverlookCLI/commit/e72efcf9da68a622fbfb9116bc7a04d927a21a59) and [Compose grouping and browser test fix](https://github.com/MollyMillionsDB/OverlookCLI/commit/9a5a3fac58f5f28eef8aea6dc3c683075ccf9a1f) implement the offline lab, local sampler, infrastructure views, evidence graph, launcher, transfer and feed adapters, selected Markdown, projects and sandbox tasks. See the [review guide](https://github.com/MollyMillionsDB/OverlookCLI/blob/main/dashboard/README.md).
+
+[Linux CI 50625245579](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50625245579) passed 57 tests on Python 3.10 and 3.14, install and rollback, Docker, local host sampling, benchmark and Chrome checks for 16 components across seven previews and two widths. Local Edge checks also passed. The first runner could not download a compatible browser shell, resolved using hosted Chrome.
+
+**Stop at 9H for owner review.** Evaluate usefulness, missing evidence and combinations before 9I layout. No operator installation needed. Private services, feeds and KB content use fixtures. Edits are disposable. No live task writes, production dashboard, policy management, host enrollment or notification changes. Milestone D remains open. Step 10 follows dashboard acceptance.
