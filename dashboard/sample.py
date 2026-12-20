@@ -66,7 +66,7 @@ def counters():
         pass
     try:
         disk = shutil.disk_usage("/")
-        data.update(total=disk.total, used=disk.used)
+        data.update(total=disk.total, used=disk.used, free=disk.free)
     except OSError:
         pass
     return data
@@ -82,7 +82,7 @@ def record(db, host, sample, local=None):
     mem = None
     if row.get("memory_kib") and "available_kib" in row:
         mem = round(100 * (1 - row["available_kib"] / row["memory_kib"]), 1)
-    point = dict(at=at, memory=mem, cpu=None, used=local.get("used"), total=local.get("total"))
+    point = dict(at=at, memory=mem, cpu=None, used=local.get("used"), free=local.get("free"), total=local.get("total"))
     for item in sample["checks"]:
         if item.get("kind") == "pressure" and item.get("sample") == "some":
             point[item["name"] + "_psi"] = item["avg60"]

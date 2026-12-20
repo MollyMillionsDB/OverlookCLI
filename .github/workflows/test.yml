@@ -122,13 +122,17 @@ jobs:
           curl -fsS --retry 3 https://raw.githubusercontent.com/cytoscape/cytoscape.js/v3.30.3/dist/cytoscape.min.js -o cytoscape.min.js
           curl -q -fsS --max-time 30 --retry 2 https://raw.githubusercontent.com/cdnjs/cdnjs/master/ajax/libs/Chart.js/4.4.1/chart.umd.js -o chart.umd.js
           bash -n dashboard/live.sh
+          node --check dashboard/components.js
+          node --check dashboard/lab.js
           python -m dashboard.build
           python -m overlook -Hj | python -m dashboard.sample :memory: demo --same-host | python -c 'import json,sys; d=json.load(sys.stdin); assert d["host"] and d["history"][0]["total"]'
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
-          LAB_BROWSER="$(command -v google-chrome)" node dashboard/browser.cjs
+          LAB_VISUAL=1 LAB_BROWSER="$(command -v google-chrome)" node dashboard/browser.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: Overlook-Lab
-          path: Overlook-Lab.html
+          path: |
+            Overlook-Lab.html
+            visual/*.png
           retention-days: 30

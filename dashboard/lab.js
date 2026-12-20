@@ -92,13 +92,18 @@ function alerts(d){
   return [...failures.values(),...list]
 }
 function overview(p){
-  const g=box(p,'grid'),issues=alerts(data),h=data.history.at(-1),cs=containersOf(data)
-  stat(g,'Attention',issues.length,null,issues.length?'warn':'accent')
-  const checked=cs.filter(r=>r.health||['healthy','unhealthy','starting'].includes(r.assessment))
-  stat(g,'Healthy containers',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+cs.length:'—')
-  if(cs.length)stat(g,'Check coverage',Math.round(100*checked.length/cs.length)+'%',100*checked.length/cs.length)
+  const g=box(p,'grid overview-grid'),issues=alerts(data),h=data.history.at(-1),cs=containersOf(data)
+  const headline=box(p,'summary-line')
+  el(headline,'strong',issues.length?issues.length+' requiring attention':'No issues reported',issues.length?'warn':'accent')
+  if(issues.length)button(headline,'Inspect',()=>{current='Attention';render()})
+  p.insertBefore(headline,g)
+  const checked=cs.filter(r=>['healthy','unhealthy','starting'].includes(r.health||r.assessment))
+  stat(g,'Healthy checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+checked.length:'—')
+  if(cs.length)stat(g,'Checked containers',checked.length+' of '+cs.length,100*checked.length/cs.length)
   stat(g,'CPU usage',pct(h?.cpu),h?.cpu)
+  spark(g,'cpu')
   stat(g,'Memory used',pct(h?.memory),h?.memory)
+  spark(g,'memory')
   if(!cs.length)el(p,'p','No container evidence in this sample.','warn')
   if(cs.length)el(p,'p',cs.length+' containers · '+cs.filter(c=>c.assessment==='running_unchecked').length+' running without a check result · '+cs.filter(c=>!c.assessment).length+' unassessed.','muted')
   displayIssues(p,issues.slice(0,5))
@@ -107,7 +112,14 @@ function overview(p){
 function displayIssues(p,issues){
   for(const t of issues){
     const failure=/ · (failed|unhealthy|dead|recorded|restarting|overdue|scheduler inactive)|last unhealthy/.test(t)
-    el(p,'div',(failure?'Problem · ':t.startsWith('Source')?'':'Review · ')+t,(failure?'bad':'warn')+' note')
+    const parts=t.split(' · '),card=box(p,(failure?'bad':'warn')+' note')
+    el(card,'strong',failure?'Problem · '+parts[0]:parts[0]==='Source'?'Source · '+parts[1]:'Review · '+parts[0])
+    el(card,'div',parts.slice(parts[0]==='Source'?2:1).join(' · '))
+    const job=data.jobs?.find(j=>j.failed_jobs?.includes(parts[0]))
+    if(job&&current==='Attention'){
+      line(card,'Last trigger',job.last||'Unknown')
+      line(card,'Next calendar trigger',job.next||'Not reported')
+    }
   }
 }
 function host(p){
@@ -125,9 +137,13 @@ function chart(p){
   const metrics={'CPU':'cpu','Memory':'memory','CPU pressure':'cpu_psi','I/O pressure':'io_psi','Memory pressure':'memory_psi'}
   const bar=box(p,'stack'),key=select(bar,'Metric',Object.keys(metrics),draw),span=select(bar,'Window',['360 min','60 min','15 min','5 min'],draw)
   key.value=metric;span.value=duration
+  const compare=select(bar,'Compare',['Single metric','CPU + Memory'],draw)
   const area=box(p,'plot'),caption=el(p,'small')
   let plot
   function draw(){
+    p.querySelector('details.bounded')?.remove()
+    if(compare.selectedIndex&&!['CPU','Memory'].includes(key.value))key.value='CPU'
+    key.disabled=!!compare.selectedIndex
     metric=key.value;duration=span.value
     const end=data.history.at(-1)?.at,start=end-parseInt(duration)*60,field=metrics[metric]
     const rows=data.history.filter(s=>s.at>=start),values=rows.map(s=>s[field]).filter(Number.isFinite)
@@ -135,20 +151,32 @@ function chart(p){
     area.hidden=values.length<2
     caption.textContent=values.length+' readings · '+(values.length?'latest '+pct(rows.at(-1)[field]):'No values for this metric')
     if(area.hidden){caption.textContent+=' · Waiting for more samples';return}
-    const clock=x=>new Date(x*1000).toISOString().slice(11,19)
-    caption.textContent+=' · low '+pct(Math.min(...values))+' · mean '+pct((values.reduce((a,b)=>a+b)/values.length).toFixed(1))+' · high '+pct(Math.max(...values))+' · UTC'
+    const clock=x=>new Date(x*1000).toLocaleTimeString([],{hour12:false})
+    caption.textContent+=' · low '+pct(Math.min(...values))+' · mean '+pct((values.reduce((a,b)=>a+b)/values.length).toFixed(1))+' · high '+pct(Math.max(...values))+' · '+Math.round((end-rows[0].at)/6)/10+' of '+duration+' · local time'
     const points=[]
     for(const s of rows){
       const last=points.at(-1)
       if(last&&s.at-last.x>(data.live?35:120))points.push({x:last.x+1,y:null})
       points.push({x:s.at,y:s[field]??null})
     }
-    plot=new Chart(el(area,'canvas'),{type:'line',data:{datasets:[{label:metric+' %',data:points,borderColor:'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0}]},
+    const extra=field==='cpu'?'memory':'cpu',label=extra==='cpu'?'CPU':'Memory'
+    const second=compare.selectedIndex?[{label:label+' %',data:points.map(({x})=>({x,y:null})),
+      borderColor:'#94bfff',borderDash:[5,3],borderWidth:2,pointRadius:0}]:[]
+    if(second.length){
+      const samples=new Map(rows.map(s=>[s.at,s[extra]]))
+      for(const point of second[0].data)point.y=samples.get(point.x)??null
+    }
+    const canvas=el(area,'canvas');canvas.role='img';canvas.ariaLabel=metric+' · '+caption.textContent
+    caption.textContent=metric+' · '+caption.textContent
+    plot=new Chart(canvas,{type:'line',data:{datasets:[{label:metric+' %',data:points,borderColor:'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0},...second]},
       options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'nearest',axis:'x'},
-        plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>clock(items[0].parsed.x)+' UTC'}}},
+        plugins:{legend:{display:!!second.length,labels:{color:'#c6d5e4'}},tooltip:{callbacks:{title:items=>clock(items[0].parsed.x)}}},
         scales:{x:{type:'linear',min:rows[0].at,max:end,ticks:{callback:clock,maxTicksLimit:6,color:'#aabfd1'}},
           y:{min:0,max:field.includes('psi')?Math.max(1,...values):100,ticks:{color:'#aabfd1',callback:x=>x+'%'},grid:{color:'#304153'}}}}})
     charts.push(plot)
+    const table=section(area.parentElement,'Sample values',rows.length)
+    table.className='bounded'
+    for(const s of rows)line(table,clock(s.at),pct(s[field])+(second.length?' · '+label+' '+pct(s[extra]):''))
   }
   draw()
 }
@@ -179,16 +207,33 @@ function facts(c){
     usage:usage?usage.cpu+' CPU · '+usage.memory:c.state&&c.state!=='running'?'Not applicable':absence('usage')}
 }
 function endpoints(p){
-  for(const key of ['interfaces','listeners','published']){
-    const rows=key==='published'?(data.connections||[]).filter(r=>r.kind===key):(data[key]||[])
-    el(p,'div',key+' · '+rows.length,'over mt-3')
-    if(!rows.length)el(p,'small',absence(key==='published'?'connections':key))
-    for(const r of rows){
-      if(key==='interfaces')line(p,r.name+' · '+r.state,r.addresses?.join(', ')||'No addresses observed')
-      else line(p,r.address+' : '+r.port,r.container?r.container+' → '+r.resource:r.protocol+' · '+r.state)
+  const search=el(box(p,'stack'),'input')
+  search.placeholder='Filter names, protocols, addresses or ports'
+  const list=box(p,'bounded')
+  function draw(){
+    list.replaceChildren()
+    const groups=new Map()
+    for(const key of ['interfaces','listeners','published']){
+      const rows=key==='published'?(data.connections||[]).filter(r=>r.kind===key):(data[key]||[])
+      if(!rows.length)line(list,key,absence(key==='published'?'connections':key))
+      for(const r of rows){
+        const name=key==='interfaces'?(r.name==='lo'?'Loopback':/^(veth|br-|docker)/.test(r.name)?'Virtual interfaces':'Other interfaces'):
+          key==='listeners'?'Listening · '+r.protocol:'Published · '+r.container
+        const title=key==='interfaces'?r.name+' · '+r.state:endpoint(r.address,r.port)
+        const caption=key==='interfaces'?r.addresses?.join(', ')||'No addresses observed':r.container?r.resource:r.state
+        if(!(name+' '+title+' '+caption).toLowerCase().includes(search.value.toLowerCase()))continue
+        if(!groups.has(name))groups.set(name,[])
+        groups.get(name).push([title,caption])
+      }
     }
+    for(const [name,rows] of groups){
+      const group=section(list,name,rows.length,!!search.value||name==='Other interfaces'||$('#density').value==='Detailed')
+      for(const [title,caption] of rows)line(group,title,caption)
+    }
+    if(!list.children.length)el(list,'p','No matches')
   }
-  el(p,'small','Local sockets and published ports do not establish external reachability or application health.')
+  search.oninput=draw;draw()
+  el(p,'small','Interface grouping uses name hints. Listening sockets and published ports do not establish reachability.')
 }
 function inventory(p){
   const b=box(p,'stack'),q=el(b,'input');q.placeholder='Filter by name or project'
@@ -206,9 +251,44 @@ function inventory(p){
   }draw()
 }
 function mounts(p){
-  el(p,'p','Capacity is sampled on local root only.','muted')
-  for(const disk of data.devices||[])line(p,disk.name+' · '+disk.type,(disk.bytes/2**30).toFixed(2)+' GiB')
-  if(!data.devices?.length)line(p,'Block devices',absence('devices'))
+  const h=data.history.at(-1),grid=box(p,'grid')
+  const gib=n=>n==null?'Unknown':(n/2**30).toFixed(1)+' GiB'
+  stat(grid,'Root used',gib(h?.used),h?.total?100*h.used/h.total:null)
+  stat(grid,'Root available',gib(h?.free))
+  stat(grid,'Root capacity',gib(h?.total))
+  el(p,'small','Only root is sampled for capacity. Multiple views may share storage. Remote and virtual usage is unknown.')
+  const disks=section(p,'Block devices',data.devices?.length||0,true)
+  for(const disk of data.devices||[])line(disks,disk.name+' · '+disk.type,gib(disk.bytes))
+  if(!data.devices?.length)line(disks,'Block devices',absence('devices'))
+  if(data.storage){
+    const layers=new Map(),origins=new Map()
+    for(const row of data.storage){
+      const label=/^(nfs|cifs|smb|9p|ceph)/.test(row.type)?'Remote':row.type.startsWith('fuse')?'FUSE':
+        row.type==='autofs'?'Automount':row.device?.startsWith('0:')?'Other and kernel filesystems':'Block-backed'
+      if(!origins.has(row.device))origins.set(row.device,[])
+      origins.get(row.device).push(row.target)
+      if(!layers.has(label))layers.set(label,[])
+      layers.get(label).push(row)
+    }
+    el(p,'div','Host mount table · '+data.storage.length+' layers','over')
+    const list=box(p,'bounded')
+    for(const [name,rows] of layers){
+      const group=section(list,name,rows.length,['Remote','FUSE'].includes(name))
+      for(const r of rows){
+        const views=origins.get(r.device).filter(t=>t!==r.target)
+        detail(group,r.target+' · '+r.type+' · '+r.device,views.length?{...r,other_targets_on_device:views}:r)
+      }
+    }
+    if(!data.storage.length)line(p,'Host mounts',absence('storage'))
+  }
+  for(const kind of ['volume','bind']){
+    const rows=(data.connections||[]).filter(c=>c.kind===kind)
+    const group=section(p,kind==='volume'?'Attached Docker volumes':'Declared bind mounts',rows.length)
+    const list=box(group,'bounded')
+    for(const r of rows)line(list,r.resource,r.container+' → '+r.destination+' · '+(r.readonly?'ro':'rw'))
+    if(!rows.length)el(group,'small','No records in this sample. Check connection coverage and CLI version.')
+  }
+  el(p,'div','Profiled mounts and namespaces','over')
   const groups=new Map()
   for(const m of data.mounts){
     if(!groups.has(m.namespace))groups.set(m.namespace,[])
@@ -225,18 +305,23 @@ function mounts(p){
   for(const e of data.relationships.filter(e=>e.via))line(p,e.via+' → '+e.subject,e.view+' · inferred')
 }
 function monitoring(p){
-  const fleet=containersOf(data),grid=box(p,'grid')
+  const fleet=containersOf(data),grid=box(p,'grid overview-grid')
   stat(grid,'Containers',fleet.length)
   stat(grid,'Healthy',fleet.filter(x=>x.assessment==='healthy').length)
-  stat(grid,'Running unchecked',fleet.filter(x=>x.assessment==='running_unchecked').length)
-  stat(grid,'Failed units',data.checks.filter(x=>x.kind==='unit'&&x.assessment==='failed').length)
+  stat(grid,'Unchecked',fleet.filter(x=>x.assessment==='running_unchecked').length)
+  const failed=data.checks.filter(x=>x.kind==='unit'&&x.assessment==='failed')
+  stat(grid,'Failed units',data.coverage.checks?.status==='ok'?failed.length:failed.length+' observed',null,failed.length?'bad':'')
+  const checked=fleet.filter(c=>['healthy','unhealthy','starting'].includes(c.assessment)).length
+  line(p,'Container health coverage',fleet.length?checked+' of '+fleet.length+' · '+Math.round(100*checked/fleet.length)+'%':'Unknown')
+  for(const row of failed)line(p,row.name,row.last_result||row.assessment,'bad')
   el(p,'div','Monitor state at observation','over')
   if(!data.monitors.length)el(p,'p','No monitor evidence · '+data.coverage.monitors.status,'warn')
   for(const m of data.monitors){
     line(p,m.name,m.freshness+' · '+m.age_s+'s',tone(m.freshness))
     line(p,'Last health',m.last_health,tone(m.last_health));line(p,'Delivery',m.delivery_status,tone(m.delivery_status))
-    const g=box(p,'grid')
-    for(const k of ['observed','stable','unknown'])stat(g,k,m[k+'_count']??'—')
+    const counts=['observed','stable','unknown'].map(k=>m[k+'_count'])
+    if(counts.every(n=>n===0))el(p,'small','No observed, persistent or unknown issues at sample time.')
+    else for(const [i,label] of ['Observed issues','Persistent issues','Unknown results'].entries())line(p,label,counts[i]??'Unknown')
   }
   const timers=data.jobs||data.checks.filter(c=>c.name?.endsWith('.timer')).map(c=>({name:c.name,schedule:c.assessment,last:c.last_trigger,next:c.next_trigger,results:{}}))
   el(p,'div','Native schedules · '+timers.length,'over')
@@ -260,7 +345,15 @@ function monitoring(p){
 function coverage(p){
   const all=containersOf(data),links=imported?data.sources?.services||[]:config
   const proxy=data.sources?.proxy
-  if(proxy)detail(p,'Declared proxy routes · '+proxy.routes.length+' · '+proxy.status,{limitations:proxy.limitations,issues:proxy.issues,...Object.fromEntries(proxy.routes.map((r,i)=>[i,r.url+' → '+r.upstream]))})
+  if(proxy){
+    const panel=section(p,'Declared proxy routes · '+proxy.status,proxy.routes.length)
+    for(const route of proxy.routes){
+      const match=links.find(r=>new URL(r[2]).href===new URL(route.url).href)
+      line(panel,route.url,route.upstream+' · '+(match?(match[3]?'linked to '+match[3]:'URL only'):'outside launcher policy'))
+    }
+    el(panel,'small','Literal root routes only. Configuration does not prove availability.')
+    if(proxy.issues?.length)el(panel,'p',proxy.issues.join(', '),'warn')
+  }
   const mapped=new Set(links.map(entry=>entry[imported?3:4]).filter(Boolean))
   const unmapped=all.filter(c=>!mapped.has(c.name)).map(c=>c.name)
   const unmatched=[...mapped].filter(name=>!all.some(c=>c.name===name))
@@ -276,11 +369,13 @@ function coverage(p){
   if(data.scope){
     detail(p,'Scope · mounted namespaces',data.scope.mounts)
     detail(p,'Scope · broad search',data.scope.inventory)
-    line(p,'Inventory captured',new Date(data.inventory_at*1000).toISOString())
+    line(p,'Inventory captured',localTime(data.inventory_at))
   }
+  const sources=section(p,'Data sources',Object.keys(data.sources||{}).length,true)
   for(const [name,value] of Object.entries(data.sources||{}))
-    line(p,name,value==null?(data.source_errors?.[name]||'unavailable'):(name==='kb'&&value.origin||'loaded'),value==null?'warn':'accent')
-  for(const [name,c] of Object.entries(data.coverage))line(p,name,[c.status,...c.reasons].join(' · '),tone(c.status))
+    line(sources,name,value==null?(data.source_errors?.[name]||'unavailable'):(name==='kb'&&value.origin||'loaded'),value==null?'warn':'accent')
+  const collectors=section(p,'Collectors',Object.keys(data.coverage).length,Object.values(data.coverage).some(c=>c.status!=='ok')||$('#density').value==='Detailed')
+  for(const [name,c] of Object.entries(data.coverage))line(collectors,name,[c.status,...c.reasons].join(' · '),tone(c.status))
   for(const r of [...data.relationships,...data.checks])if(r.relation==='coverage'||r.kind==='coverage')detail(p,'Scope · '+(r.relation?'relationships':'checks'),r)
 }
 
@@ -289,14 +384,16 @@ function topology(p){
   const focus=select(bar,'Focus',['All nodes','Upstream','Downstream','Both directions'],highlight)
   focus.selectedIndex=3
   const grouping=select(bar,'Group containers',['Containers','Compose projects'],draw)
-  const layer=select(bar,'Topology view',['Storage','Network membership','Published ports','All binds','Native units','Proxy routes'],draw)
+  const layer=select(bar,'Topology view',['Selected storage','Network membership','Published ports','All binds','Native units','Proxy routes','Docker volumes'],draw)
   const unit=select(bar,'Native unit',Array.from(new Set(data.checks.filter(r=>r.kind==='unit').map(c=>c.name).concat((data.connections||[]).filter(r=>r.unit).map(r=>r.unit)))).sort(),draw)
   const pick=select(bar,'Select node',['Select a node…'],()=>{node=cy.getElementById(pick.value);if(!node.length)node=null;highlight()})
   const palette=getComputedStyle(p),color=k=>palette.getPropertyValue('--map-'+k).trim()
   const colors={Observed:color('observed'),Declared:color('declared'),Inferred:color('inferred'),Native:color('native')}
   const hint=el(p,'div',null,'muted')
   hint.setAttribute('aria-live','polite')
+  const scope=el(p,'small',null,'muted')
   const area=box(p,'map'),tools=box(p,'stack')
+  const links=el(p,'details'),linkTitle=el(links,'summary'),listing=box(links,'bounded')
   const legend=box(p,'stack map-key')
   for(const [kind,value] of Object.entries(colors)){
     const item=el(legend,'span',null,'muted')
@@ -318,7 +415,13 @@ function topology(p){
   let cy,node
   button(tools,'−',()=>cy?.zoom(cy.zoom()/1.25));button(tools,'+',()=>cy?.zoom(cy.zoom()*1.25))
   button(tools,'Fit',()=>cy?.fit(undefined,32))
-  button(tools,'Clear',()=>{node=null;highlight()})
+  button(tools,'Focus selection',()=>{
+    if(!cy||!node){hint.textContent='Select a resource first.';return}
+    const subset=node.isNode()?node.closedNeighborhood():node.union(node.connectedNodes())
+    cy.fit(subset,38)
+    if(cy.zoom()<.85)cy.zoom(.85).center(node)
+  })
+  button(tools,'Clear',()=>{node=null;highlight();cy?.fit(undefined,28)})
   function highlight(){
     if(!cy)return
     info.replaceChildren();cy.elements().removeClass('dim chosen')
@@ -345,6 +448,8 @@ function topology(p){
     }
     cy.elements().difference(keep).addClass('dim');node.addClass('chosen')
     el(info,'b',node.data('label')||node.data('kind'))
+    if(node.isNode())for(const neighbor of node.neighborhood().nodes().intersection(keep))
+      line(info,neighbor.data('label'),neighbor.data('type'))
     if(node.data('type')==='project')
       line(info,'Project members',data.docker.filter(d=>d.project===node.data('label')).map(d=>d.name).join(', '))
     if(node.data('type')==='container'){
@@ -355,6 +460,7 @@ function topology(p){
     const rows=node.isNode()?node.connectedEdges().intersection(keep):node
     rows.forEach(e=>detail(info,e.data('row').relation+' · '+e.data('row').subject,e.data('row')))
   }
+  bar.prepend(layer)
   function draw(){
     if(cy){cy.destroy();graphs=graphs.filter(g=>g!==cy)}
     node=null
@@ -375,12 +481,21 @@ function topology(p){
     filter.hidden=view!==0
     grouping.hidden=view===4
     legend.hidden=view!==0
+    scope.textContent=[
+      'Profile paths · '+(data.scope?.inventory?.targets?.join(' · ')||'Selected storage only'),
+      'Network membership · no traffic inferred','Host ports → container mappings · reachability unknown',
+      'Declared bind sources across containers','Direct references for the chosen unit',
+      'Configured upstream → URL · reachability and activation unknown',
+      'Attached volumes → containers · detached volumes excluded'
+    ][view]
+    listing.replaceChildren()
     if(view!==4)for(const c of containersOf(data))id('container',c.name)
     if(view===4&&unit.value)id('unit',unit.value)
     for(const r of data.connections||[]){
       const row={...r,relation:r.kind,subject:r.container||r.unit}
       if(view===1&&r.kind==='network')edge(id('network',r.resource),id('container',r.container),'Observed',row)
-      if(view===2&&r.kind==='published')edge(id('container',r.container),id('endpoint',r.address+':'+r.port+'/'+r.resource.split('/')[1]),'Observed',row)
+      if(view===2&&r.kind==='published')edge(id('container',r.container),id('endpoint',endpoint(r.address,r.port)+'/'+r.resource.split('/')[1]),'Observed',row)
+      if(view===6&&r.kind==='volume')edge(id('volume',r.resource),id('container',r.container),'Declared',row)
       if(view===3&&r.kind==='bind')edge(id('path',r.resource),id('container',r.container),'Declared',row)
       if(view===4&&r.unit&&(r.unit===unit.value||r.resource===unit.value)){
         const pair=[id('unit',r.resource),id('unit',r.unit)]
@@ -388,6 +503,7 @@ function topology(p){
         edge(...pair,'Native',row)
       }
     }
+    if(view===5&&!data.sources?.proxy?.routes?.length)scope.textContent='No proxy routes available · inspect Coverage'
     if(view===5)for(const r of data.sources?.proxy?.routes||[])
       edge(id(data.docker.some(c=>c.name===r.upstream)?'container':'upstream',r.upstream),id('url',r.url),'Declared',{...r,relation:'Configured proxy',subject:r.host})
     if(view===0)for(const r of data.relationships){
@@ -400,25 +516,64 @@ function topology(p){
         edge(start,via,kind,r);edge(via,view,kind,r);edge(view,target,kind,r)
       }else edge(start,target,kind,r)
     }
+    const connected=new Set(edges.flatMap(e=>[e.data.source,e.data.target]))
+    const isolated=[...nodes.keys()].filter(k=>!connected.has(k))
+    linkTitle.textContent='Relationship list · '+edges.length+' links · '+isolated.length+' isolated'
+    const choose=id=>{if(cy){node=cy.getElementById(id);highlight();cy.zoom(1).center(node)}}
+    for(const {data:e} of edges.slice(0,800)){
+      const a=nodes.get(e.source).data.label,b=nodes.get(e.target).data.label
+      const item=el(listing,'details')
+      el(item,'summary',a+(view===1?' ↔ ':' → ')+b+' · '+e.row.relation)
+      const actions=box(item,'stack')
+      button(actions,'Locate '+a,()=>choose(e.source))
+      button(actions,'Locate '+b,()=>choose(e.target))
+      for(const [k,v] of Object.entries(e.row))if(v!=null)line(item,k.replaceAll('_',' '),String(v))
+    }
+    for(const key of isolated.slice(0,400))line(listing,nodes.get(key).data.label,'No links in this view')
     for(const {data:n} of nodes.values())el(pick,'option',n.label+' · '+n.type).value=n.id
     if(edges.length>800||nodes.size>400){
       hint.textContent='Map exceeds the interactive limit. Narrow the discovery scope. Inventory remains available.'
       focus.disabled=true;pick.disabled=true;info.replaceChildren();cy=null;return
     }
     pick.disabled=false
+    // A row per route keeps shared upstreams aligned. The list retains full labels.
+    if(view===5&&edges.length){
+      let index=0
+      const ordered=new Map()
+      for(const {data:e} of edges){
+        if(!ordered.has(e.source))ordered.set(e.source,new Set())
+        ordered.get(e.source).add(e.target)
+      }
+      for(const [source,targets] of ordered){
+        nodes.get(source).position={x:0,y:68*(index+(targets.size-1)/2)}
+        for(const target of targets)nodes.get(target).position={x:296,y:68*index++}
+      }
+      let i=0
+      for(const key of isolated)nodes.get(key).position={x:148*(i%3)-8,y:68*(index+1+Math.floor(i++/3))}
+    }
     cy=cytoscape({container:area,elements:[...nodes.values(),...edges],minZoom:.15,maxZoom:3,
       style:[
-        {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':12,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
+        {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':14,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
+        {selector:'node[type="url"]',style:{width:246,'text-max-width':232,'background-color':color('path')}},
         {selector:'node[type="path"]',style:{'background-color':color('path')}},
         {selector:'node[type="unit"]',style:{'background-color':color('unit')}},
         {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':view===1?'none':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
         {selector:'edge[kind="Inferred"]',style:{'line-style':'dashed'}},
         {selector:'.dim',style:{opacity:.18}},{selector:'node.chosen',style:{'border-color':'white','border-width':2}}],
-      layout:{name:'breadthfirst',directed:view!==1,padding:26,spacingFactor:1.04}})
+      layout:{name:view===5&&edges.length?'preset':view===0||view===4?'breadthfirst':'grid',directed:view!==1,padding:28,spacingFactor:1.04}})
     graphs.push(cy)
     const graph=cy
-    const resize=new ResizeObserver(()=>{if(!graph.destroyed())graph.resize().fit(undefined,28)})
+    let width=area.clientWidth,height=area.clientHeight
+    const resize=new ResizeObserver(()=>{
+      if(graph.destroyed()||(width===area.clientWidth&&height===area.clientHeight))return
+      width=area.clientWidth;height=area.clientHeight
+      graph.resize().fit(undefined,28)
+    })
     resize.observe(area)
+    if(view===5&&edges.length&&graph.zoom()<.78){
+      graph.zoom(.9).pan({x:Math.max(72,area.clientWidth/2-160),y:42})
+      links.open=true
+    }
     graph.on('destroy',()=>resize.disconnect())
     cy.on('tap',e=>{node=e.target===cy?null:e.target;highlight()})
     highlight()
@@ -488,17 +643,7 @@ function news(p,priv){
   const titles=priv?['Open film collection','Creative Commons sound library','Public domain archive','Regional maps']:
     ['Designing tools that last','Inside a compressed filesystem','How a kernel schedules work','Preserving the early web']
   const rows=imported?data.sources[priv?'tracker':'news']:feed('<rss><channel>'+titles.map(t=>'<item><title>'+t+'</title></item>').join('')+'</channel></rss>',priv)
-  if(!rows.length)el(p,'p','No headlines')
-  const more=el(p,'details')
-  el(more,'summary','Show '+Math.max(0,rows.length-5)+' more')
-  rows.forEach((r,i)=>{
-    const row=box(i<5?p:more,'headline'),article=!priv&&/^https?:\/\//.test(r.article||'')
-    const title=el(row,article?'a':'b',r.title+(mode==='Long data'?long:''))
-    if(article){title.href=r.article;title.rel='noopener noreferrer';title.target='_blank'}
-    const meta=el(row,'small',[r.published?Math.max(0,Math.floor(((data.generated||data.at)-r.published)/3600))+'h ago':'',r.domain].filter(Boolean).join(' · '))
-    if(!priv&&r.url&&/^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/.test(r.url)){const a=el(meta,'a',' Discussion');a.href=r.url;a.rel='noreferrer';a.target='_blank'}
-  })
-  if(rows.length>5)p.append(more);else more.remove()
+  renderFeed(p,rows,priv)
   el(p,'small',priv?'Private feed · titles only':imported?'Hacker News · captured':'Sample headlines · offline')
 }
 function work(p){
@@ -578,7 +723,7 @@ function taskPanel(p){
   detail(p,'View Markdown',{source:expected})
 }
 const groups={
-  Infrastructure:{Overview:overview,'Host & capacity':host,History:chart,Inventory:inventory,Network:endpoints,Mounts:mounts,Monitoring:monitoring,
+  Infrastructure:{Overview:overview,'Host & capacity':host,History:chart,Inventory:inventory,Network:endpoints,Storage:mounts,Monitoring:monitoring,
     Attention:p=>{const a=alerts(data);if(!a.length)el(p,'p','No reported issues in this sample.','accent');displayIssues(p,a)},
     Coverage:coverage,Topology:topology},
   Services:{Launcher:services,Transmission:transferPanel},
@@ -611,7 +756,7 @@ function activate(d){
     const age=Date.now()/1000-d.at
     $('#scenario').value=age<0||age>180?'Stale':'Normal';$('#scenario').disabled=true
     $('header .tag').textContent='Local snapshot · '+d.environment
-    $('header span:last-child').textContent=new Date(d.at*1000).toISOString()
+    $('header span:last-child').textContent='Host · '+localTime(d.at)
     if(d.live){
       $('header .tag').textContent='Live lab · SSH'
       $('footer').textContent='Host every 15s · monitors every minute · inventory every 5 min. Interactive panels hold their view until Refresh.'
@@ -620,18 +765,23 @@ function activate(d){
 }
 function render(){
   if(location.protocol==='http:'&&!imported&&$('#reset').hidden)return
+  if(imported?.live)rememberPanels()
   charts.forEach(c=>c.destroy());charts=[]
   graphs.forEach(g=>g.destroy());graphs=[]
   mode=$('#scenario').value;data=model()
   const stage=$('#stage');stage.style.width=$('#size').value;stage.replaceChildren()
+  stage.dataset.density=$('#density').value
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===current))
   for(const name of new Set([current,$('#pair').value].filter(Boolean))){
     const p=box(el(stage,'article'),'inner')
     el(p,'div','Component  /  '+String(Object.keys(panels).indexOf(name)+1).padStart(2,'0'),'over')
+    p.parentElement.dataset.panel=name
     el(p,'h2',name)
+    freshness(p,name)
     if(mode==='Loading'){el(p,'div',null,'spinner-border spinner-border-sm');el(p,'span','  Loading…');continue}
     if(mode==='Empty'){el(p,'p','No records in this sample.','muted');continue}
     if(mode==='Failure'&&!Object.hasOwn(groups.Infrastructure,name)){el(p,'p','Source unavailable. Retry with the next sample.','bad note');continue}
+    if(name==='Launcher'&&data.sources?.proxy?.status==='partial')el(p,'p','Some routes could not be read. See Coverage.','warn note')
     if(imported?.sources?.kb?.origin&&['Projects','Documents','Tasks'].includes(name))
       el(p,'p',imported.sources.kb.origin,'muted')
     if(imported && !Object.hasOwn(groups.Infrastructure,name)){
@@ -649,20 +799,20 @@ function render(){
     }
     if(imported&&['Topology','Network','Inventory'].includes(name)&&data.coverage.connections?.status!=='ok')
       el(p,'p','Structural links · '+absence('connections'),'warn note')
-    if(imported&&data.coverage.relationships.status!=='ok'&&['Topology','Mounts'].includes(name))
+    if(imported&&data.coverage.relationships.status!=='ok'&&['Topology','Storage'].includes(name))
       el(p,'p','Incomplete relationship search · inspect Coverage.','warn note')
     if(mode==='Stale')el(p,'p','Historical sample · current state unknown.','warn note')
     if(mode==='Partial')el(p,'p','Incomplete sample · some evidence unavailable.','warn note')
-    try{panels[name](p)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
+    try{panels[name](p);if(imported?.live)restorePanel(p,name)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
   }
 }
-for(const id of ['scenario','size','pair'])$('#'+id).onchange=render
+for(const id of ['scenario','size','pair','density'])$('#'+id).onchange=render
 const originalFooter=$('footer').textContent
 $('#reset').onclick=()=>{
-  imported=null;file.value='';$('#scenario').disabled=false
+  views.clear();imported=null;file.value='';$('#scenario').disabled=false
   $('header .tag').textContent='●  Synthetic data';$('header span:last-child').textContent='ATLAS / 11:00 UTC'
   $('footer').textContent=originalFooter
-  reset();for(const id of ['scenario','size','pair'])$('#'+id).selectedIndex=0;render()}
+  reset();for(const id of ['scenario','size','pair','density'])$('#'+id).selectedIndex=0;render()}
 if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location.pathname)){
   $('#reset').hidden=true
   $('#sample').closest('details').hidden=true
@@ -670,13 +820,24 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
   $('header .tag').textContent='Connecting…'
   let latest
   const refresh=button($('.tools'),'Refresh',()=>{if(latest)activate(latest)},'active')
+  // Keep the age of held observations visible even if the panel is not redrawn.
+  function updateAges(){
+    for(const tag of document.querySelectorAll('[data-observed]')){
+      const age=Date.now()/1000-Number(tag.dataset.observed)
+      tag.textContent=tag.dataset.source+' · '+elapsed(age)
+      if(age>Number(tag.dataset.ttl)){
+        tag.className='warn'
+        tag.textContent+=' · stale'
+      }
+    }
+  }
   refresh.disabled=true
   async function poll(){
     try{
       const response=await fetch('state',{cache:'no-store',signal:AbortSignal.timeout(8000)})
       if(!response.ok)throw Error()
       latest=await response.json()
-      if(!latest.live||Date.now()/1000-latest.generated>90)throw Error()
+      if(!latest.live||Math.abs(Date.now()/1000-latest.generated)>90)throw Error()
       refresh.disabled=false
       if(!imported||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
         !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
@@ -685,7 +846,7 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
       refresh.disabled=true
       $('header .tag').textContent='Disconnected · current state unknown'
       if(imported){$('#scenario').value='Stale';render()}
-    }finally{setTimeout(poll,15000)}
+    }finally{updateAges();setTimeout(poll,15000)}
   }
   poll()
 }else if(captured){

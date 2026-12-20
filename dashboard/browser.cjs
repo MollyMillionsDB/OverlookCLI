@@ -41,7 +41,7 @@ const {pathToFileURL}=require('node:url')
       grouping.selectedIndex=1;grouping.onchange()
       graphs[0].nodes('[type="project"][label="notes"]').first().emit('tap')
       if(!$('article').textContent.includes('notes-db'))throw Error('Project grouping')
-      const s=$('article select');s.value='Inferred';s.onchange()
+      const s=$('select[aria-label="Evidence"]');s.value='Inferred';s.onchange()
       if(graphs[0].edges().length!==3)throw Error('inference')
       const changed=structuredClone(fixture)
       changed.docker.push({name:'new-worker',state:'exited'},{name:'isolated',state:'running'})
@@ -92,7 +92,23 @@ const {pathToFileURL}=require('node:url')
     await page.fill('article input','reading room')
     assert.ok(await page.locator('article details').count())
     await page.setViewportSize({width:375,height:812})
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    for(const width of [320,375,640,750,920,1400]){
+      await page.setViewportSize({width,height:812})
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+        [...document.querySelectorAll('nav button')].every(b=>b.scrollWidth<=b.clientWidth+1)), 'navigation overflow '+width)
+    }
+    if(process.env.LAB_VISUAL){
+      const fs=require('node:fs')
+      fs.mkdirSync('visual',{recursive:true})
+      for(const width of [375,1280]){
+        await page.setViewportSize({width,height:900})
+        await page.selectOption('#pair','')
+        for(const name of ['Overview','History','Monitoring','Storage','Topology','Hacker News']){
+          await page.getByRole('button',{name,exact:true}).click()
+          await page.screenshot({path:'visual/'+width+'-'+name.replace(' ','-')+'.png'})
+        }
+      }
+    }
     const json=await page.evaluate(()=>JSON.stringify(fixture))
     await page.setInputFiles('#sample',{name:'sample.json',mimeType:'application/json',buffer:Buffer.from(json)})
     await page.waitForSelector('header .tag:has-text("Local snapshot")')
@@ -120,6 +136,13 @@ const {pathToFileURL}=require('node:url')
     Object.assign(sample,{at:now,generated:now,live:true,sources:{services:[],proxy:{routes:[
       {host:'app.example.invalid',url:'https://app.example.invalid',upstream:'reader'}]}},
       jobs:[{watched:true,name:'example.timer',issue:'overdue',results:{}}]})
+    sample.storage=[{type:'nfs4',device:'0:54',target:'/data'},{type:'nfs4',device:'0:54',target:'/alias'}]
+    sample.connections.push({container:'reader',kind:'volume',resource:'cache',destination:'/cache',readonly:false})
+    sample.checks.push({kind:'unit',name:'example.service',assessment:'failed',last_result:'exit-code'})
+    sample.jobs=[{watched:true,name:'example.timer',schedule:'waiting',failed_jobs:['example.service'],results:{'example.service':'exit-code'}}]
+    sample.sources.services.push(['App','Proxy routes','https://app.example.invalid','',2])
+    sample.sources.tasks='- [ ] Example'
+    sample.sources.kb={items:[{name:'One',home:'Lab',status:'done'},{name:'Two',home:'Lab',status:''}],skipped:0,docs:{One:'## Title\\n**Plain** <img src=x>'}}
     const html=require('node:fs').readFileSync('Overlook-Lab.html','utf8').replace("connect-src 'none'","connect-src 'self'")
     await live.route('**/*',r=>r.request().url().endsWith('/state')?r.fulfill({json:sample}):r.fulfill({contentType:'text/html',body:html}))
     await live.goto('http://127.0.0.1:8765/'+'a'.repeat(32)+'/')
@@ -129,8 +152,50 @@ const {pathToFileURL}=require('node:url')
     await live.getByRole('button',{name:'Topology',exact:true}).click()
     await live.locator('[aria-label="Topology view"]').selectOption({label:'Proxy routes'})
     assert.equal(await live.evaluate(()=>graphs[0].edges().length),1)
+    await live.getByRole('button',{name:'Refresh'}).click()
+    assert.equal(await live.locator('[aria-label="Topology view"]').inputValue(),'Proxy routes')
+    await live.selectOption('#pair','Monitoring')
+    assert.equal(await live.locator('[aria-label="Topology view"]').inputValue(),'Proxy routes')
+    await live.selectOption('#pair','')
+    await live.getByRole('button',{name:'Inventory',exact:true}).click()
+    await live.getByPlaceholder('Filter by name or project').fill('reader')
+    await live.getByRole('button',{name:'Refresh'}).click()
+    assert.equal(await live.getByPlaceholder('Filter by name or project').inputValue(),'reader')
+    await live.getByRole('button',{name:'Storage',exact:true}).click()
+    assert.match(await live.locator('article').textContent(),/other targets on device/)
+    assert.match(await live.locator('article').textContent(),/Attached Docker volumes · 1/)
+    await live.getByRole('button',{name:'Attention',exact:true}).click()
+    assert.equal(await live.locator('.note').filter({hasText:'example.service'}).count(),1)
+    assert.equal(await live.locator('.note').filter({hasText:'example.timer · failed'}).count(),0)
+    await live.getByRole('button',{name:'Tasks',exact:true}).click()
+    assert.equal(await live.locator('article button,article input').count(),0)
+    await live.getByRole('button',{name:'Documents',exact:true}).click()
+    assert.equal(await live.locator('article img').count(),0)
+    assert.equal(await live.locator('article strong').innerText(),'Plain')
+    await live.getByRole('button',{name:'Launcher',exact:true}).click()
+    assert.match(await live.locator('article').innerText(),/Backend unresolved/)
+    await live.getByRole('button',{name:'History',exact:true}).click()
+    await live.getByLabel('Compare').selectOption({label:'CPU + Memory'})
+    assert.equal(await live.locator('article canvas[aria-label]').count(),1)
+    await live.getByRole('button',{name:'Projects',exact:true}).click()
+    await live.getByLabel('Project status').selectOption({label:'done'})
+    assert.match(await live.locator('article').innerText(),/1 of 1 status-tagged/)
+    assert.equal(await live.evaluate(()=>elapsed(120)+' '+elapsed(176000)+' '+endpoint('::',80)),'2m ago 2d ago [::]:80')
+    for(const density of ['Compact','Summary','Detailed']){
+      await live.selectOption('#density',density)
+      const failures=await live.evaluate(()=>{
+        const failed=[]
+        for(const name of Object.keys(panels)){
+          current=name;render()
+          const panel=$('article')
+          if(panel.scrollWidth>panel.clientWidth+1||panel.innerText.includes('Unsupported or incomplete data'))failed.push(name)
+        }
+        return failed
+      })
+      assert.deepEqual(failures,[])
+    }
     await live.close()
     assert.deepEqual(errors,[])
-    console.log('17 components × 7 scenarios × 2 widths, graph, editing, search, privacy and mobile passed')
+    console.log('17 panels, 7 scenarios, 3 densities, responsive navigation, live state, storage, job attribution, privacy and interaction checks passed')
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

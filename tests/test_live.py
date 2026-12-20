@@ -100,6 +100,12 @@ class Live(unittest.TestCase):
         for key in schedule("test", ["/example"]):
             state.ingest(key, report)
         self.assertTrue(json.loads(state.export(int(time.time())))["live"])
+        state.ingest("storage", dict(report, results={"mounts": {"status":"ok", "data":[
+            dict(namespace="host", type="nfs", target="/share", device="0:9", password="CANARY")]}}))
+        result = json.loads(state.export(int(time.time())))
+        self.assertNotIn("CANARY", str(result))
+        self.assertEqual(result["storage"][0]["target"], "/share")
+        self.assertFalse(result["mounts"])
         state.ingest("monitor", None)
         self.assertEqual(state.data["coverage"]["monitors"]["status"], "unavailable")
         with self.assertRaises(ValueError):

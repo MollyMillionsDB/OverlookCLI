@@ -171,6 +171,7 @@ class State:
         for ttl, keys in GROUPS.values():
             for key in keys:
                 status = data["coverage"][key]
+                status["ttl"] = ttl
                 if status.get("at") and now-status["at"] > ttl:
                     status["status"] = "stale"
         routes = (data["sources"].get("proxy") or {}).get("routes", [])

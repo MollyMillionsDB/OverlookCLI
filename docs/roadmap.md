@@ -66,4 +66,17 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
 
 9J.11–13 [review candidate](https://github.com/MollyMillionsDB/OverlookCLI/commit/552592a6bcbbc9374be24d7c9880abc36ada8255) supports selected shared task sections and optional ephemeral HTTPS RSS entry. [CI 50650771812](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50650771812) passed 69 tests on each of Python 3.10 and 3.14, 17 components across 7 scenarios and 2 widths, benchmark, Docker, installation and rollback. Both disposable hosts matched all four reference sets. The scoped stopped-container mount case remained explicitly partial. A new Compose-labelled container joined a new network after baseline. Separate browser tests injected isolated, stopped and late arrivals.
 
-9J.14 received operator rc6 capture evidence. The four reference sets matched. KB access failed. 9J.15 adds the temporary Git-backed lab, native schedule supervision, proxy evidence, history and component revisions. Live Git access, routes, schedule results and accumulated history still require owner review. Resolve material gaps before acceptance. Keep 9K composition, 9L integrated acceptance, 9M production deployment and step 10 deferred.
+9J.14 received operator rc6 capture evidence. The four reference sets matched. KB access failed. 9J.15 adds the temporary Git-backed lab, native schedule supervision, proxy evidence, history and component revisions. The operator loaded Git, tasks, proxy, RPC and news. Live review found incorrect timer attribution, ambiguous project counts, navigation overflow and lost filter state. Resolve material gaps before acceptance. Keep 9K composition, 9L integrated acceptance, 9M production deployment and step 10 deferred.
+
+### 9J refinement checkpoint
+
+- 9J.16 correct timer attribution, project populations and excerpt labels.
+- 9J.17–18 shared styles, responsive navigation, freshness and interaction state.
+- 9J.19–20 rc7 storage views, volume references and URL-first launcher policy.
+- 9J.21–22 job supervision, coverage, relationship lists and focused maps.
+- 9J.23–25 component densities, accessible history, grouped resources, shared
+  feeds and regression checks. See dashboard/README.md for limitations.
+- 9J.26 pending. Repeat live browser audit after an operator-approved rc7
+  install and lab restart. Check failed service versus waiting timer, routes
+  with unresolved backends, storage scope, KB counts, history, retained
+  filters and narrow navigation. Require owner acceptance before 9K.

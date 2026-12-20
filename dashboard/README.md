@@ -169,11 +169,10 @@ delivery retain ownership. No new environments are enrolled.
 ## 9J · Completeness checks
 
 New containers enter Inventory, the topology node list and Launcher's
-unassigned section by identity on every capture. The launcher shows only
-configured shortcuts as clickable. Use service mappings for preferred URLs.
+unassigned section by identity on every capture. The live launcher includes configured shortcuts and eligible declared HTTPS routes. A service can have multiple URLs and a URL can have no identified container. Use service mappings for preferred URLs.
 Use the Network panel to compare sockets and publications. Named projects
 are structural groups. Membership never proves application dependency.
-Storage traces scoped path evidence. Switch views for network membership,
+Selected storage traces scoped path evidence. Storage lists host layers separately. Switch views for network membership,
 all declared binds, published ports and one-hop systemd references. Large
 maps above 400 nodes or 800 edges explicitly require narrower scope.
 A disconnected node has no represented edge in that view.
@@ -245,3 +244,30 @@ panels explicitly. External fetches may delay updates. Optional inputs:
 
 Chart.js is downloaded from cdnjs/cdnjs with a pinned digest, as are the
 other two assets from their upstream repositories. See capture.sh for URLs.
+
+## Component acceptance (9J.16–26)
+
+Use the density selector to compare Compact, Summary and Detailed treatments.
+The live lab preserves control values, selected graph identities, graph viewport
+when compatible, disclosures and inner list scroll across refresh and pairing.
+Values are scoped to this tab. The Refresh button applies the latest cached
+snapshot. A held panel shows observation ages. Live checklist entries are
+read-only. Documents render a safe subset of Markdown as text nodes. The
+project population is status-tagged notes, with excluded notes counted separately.
+
+Storage groups host layers separately from profiled mount evidence. Remote
+and FUSE usage is intentionally unknown. Volume names identify attachments
+on this daemon. Device numbers can correlate host targets within one sample.
+No capacities are summed. Charts show actual duration, local time, optional
+CPU and memory comparison and accessible sample values. Network groups use
+name hints and keep raw evidence searchable. Topology includes a relationship
+list and focus controls. Proxy layouts prioritize readable rows and may need
+panning. Use Fit for the entire graph. Monitoring distinguishes timer state
+from linked execution errors. A failed job is counted once per service.
+Feed presentation is shared. Private tracker rows remain titles only.
+
+The lab CI artifact includes twelve synthetic screenshots at two viewport
+widths. Browser checks cover panel overflow, navigation at six widths,
+context after refresh, privacy and live-mode rendering with simulated input.
+Inspect real source coverage and job evidence separately. No automatic
+production promotion follows a passing test.
