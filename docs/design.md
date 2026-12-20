@@ -119,7 +119,18 @@ Rows use query, relationship, subject, path, destination and any via/view
 as semantic identifiers; process/device identifiers are not durable keys.
 No application settings, scripts, unloaded unit enumeration or filesystem
 content inspected. Ambiguous FUSE matches do not create inferred edges.
-Broad systemd detail reads are batched (16 units per call, maximum 128),
+For systemd path properties, exact and descendant paths count as dependency
+evidence. Strict ancestors are returned as `ancestor_reference` with the
+original property and path in JSON and the Python API. Human, compact and
+Markdown summaries omit these rows. Dependency rows take priority within
+the 512-row edge budget. Docker parent binds remain relevant because they
+can expose a subtree. No additional paths are accessed.
+
+Broad systemd detail reads continue through the listed inventory in groups
+of 16. Oversized responses split down to individual units as needed. The
+session deadline still applies. Unread batches, missing units and oversized
+singletons produce diagnostics and incomplete coverage.
+
 Docker inventory is capped at 64; relation output has a 512-edge limit and
 the shared time/output limits. Truncation or access errors are explicit.
 Repeated collectors reuse the inventory, host mount table, namespace samples

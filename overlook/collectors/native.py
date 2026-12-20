@@ -84,12 +84,21 @@ def unit_details(session, scope):
 
 def _details(session, units, broad):
     rows, errors = [], []
-    if len(units) > 128:
-        errors.append(dict(target="unit-inventory", reason="truncated"))
-    units = units[:128]
     size = 16 if broad else 1
-    for i in range(0, len(units), size):
-        batch = units[i:i + size]
+    pending = []
+    offset = 0
+    while pending or offset < len(units):
+        try:
+            session.check()
+        except TimeoutError:
+            remaining = len(units) - offset + sum(map(len, pending))
+            errors.append(dict(target="unit-inventory", reason="timeout", remaining=remaining))
+            break
+        if pending:
+            batch = pending.pop()
+        else:
+            batch = units[offset:offset + size]
+            offset += len(batch)
         try:
             observed = _show(session, batch)
             if not broad and len(observed) == 1:
@@ -102,7 +111,12 @@ def _details(session, units, broad):
                     else:
                         errors.append(dict(target=unit, reason="changed"))
         except Exception as exc:
-            errors.extend(dict(target=unit, reason=reason(exc)) for unit in batch)
+            if reason(exc) == "truncated" and len(batch) > 1:
+                # Retry oversized responses in smaller groups, keeping inventory order.
+                mid = len(batch) // 2
+                pending.extend((batch[mid:], batch[:mid]))
+            else:
+                errors.extend(dict(target=unit, reason=reason(exc)) for unit in batch)
     return rows, errors
 
 

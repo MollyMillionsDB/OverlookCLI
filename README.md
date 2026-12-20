@@ -27,6 +27,9 @@ all listed Docker containers (including stopped) and loaded services/timers;
 with selectors it explicitly narrows the search. It reports declarations,
 observed mounts, possible indirect consumers and coverage separately.
 It does not scan file contents or inspect scripts/app settings.
+Broad systemd reads continue in batches until the inventory is covered or
+the execution budget runs out. Use -j to include ancestor-only systemd
+references omitted from the dependency summary.
 Use -k/--checks for Docker and loaded-systemd lifecycle, last results and
 Linux CPU/memory/I/O pressure evidence. This does not impose expectations
 on deliberately stopped services or classify an active service as healthy.

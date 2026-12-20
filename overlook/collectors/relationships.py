@@ -31,17 +31,25 @@ def mount_unit(path):
 
 def analyze(targets, inventory, host, views, units, check=lambda: None):
     """Produce evidence, not a dependency/health verdict. No filesystem access."""
-    edges = []
+    edges, context = [], []
     seen = set()
+    context_limited = False
 
     def add(query, relation, subject, **fields):
+        nonlocal context_limited
         row = dict(query=query, relation=relation, subject=subject, **fields)
         key = encode(row)
         if key not in seen:
-            if len(edges) >= 512:
-                raise OverflowError
+            if relation == "ancestor_reference":
+                if len(context) >= 512:
+                    context_limited = True
+                    return
+                context.append(row)
+            else:
+                if len(edges) >= 512:
+                    raise OverflowError
+                edges.append(row)
             seen.add(key)
-            edges.append(row)
 
     try:
         for query in sorted(targets):
@@ -49,6 +57,7 @@ def analyze(targets, inventory, host, views, units, check=lambda: None):
             mount_names = {mount_unit(p): p for p in {query} | {r["target"] for r in host}
                            if canonical(p) and mounts.within(query, p)}
             for unit in units:
+                check()
                 if unit.get("LoadState") != "loaded":
                     continue
                 name = unit["Id"]
@@ -65,7 +74,9 @@ def analyze(targets, inventory, host, views, units, check=lambda: None):
                         continue
                     for p in raw.split():
                         if overlap(query, p):
-                            add(query, rel, name, path=p, evidence=prop)
+                            # Requiring a parent does not imply requiring its child mount.
+                            kind = rel if mounts.within(query, p) else "ancestor_reference"
+                            add(query, kind, name, path=p, evidence=prop)
             for c in inventory:
                 check()
                 name = c["name"]
@@ -112,7 +123,9 @@ def analyze(targets, inventory, host, views, units, check=lambda: None):
                                         evidence="declared_binds+matched_fuse+shared_propagation")
     except OverflowError:
         return edges, True
-    return edges, False
+    # Ancestor context must never displace a relevant dependency.
+    room = 512 - len(edges)
+    return edges + context[:room], context_limited or len(context) > room
 
 
 def relationships(session, scope):

@@ -79,6 +79,8 @@ def render(report, style):
                      f"{result['source']} {result['duration_ms']}ms")
         previous = None
         for row in result.get("data", []):
+            if key == "relationships" and row.get("relation") == "ancestor_reference":
+                continue
             if style in (None, "human"):
                 summary = human_row(key, row)
                 lines.append("  " + "".join(c if c.isprintable() else ascii(c)[1:-1] for c in summary))
