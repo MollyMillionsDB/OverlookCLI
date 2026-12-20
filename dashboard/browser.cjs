@@ -43,6 +43,25 @@ const {pathToFileURL}=require('node:url')
       if(!$('article').textContent.includes('notes-db'))throw Error('Project grouping')
       const s=$('article select');s.value='Inferred';s.onchange()
       if(graphs[0].edges().length!==3)throw Error('inference')
+      const changed=structuredClone(fixture)
+      changed.docker.push({name:'new-worker',state:'exited'},{name:'isolated',state:'running'})
+      changed.connections.push({container:'new-worker',kind:'network',resource:'floor'},
+        {container:'new-worker',kind:'bind',resource:'/spool',destination:'/in',readonly:true})
+      changed.sources={services:[]}
+      activate(changed)
+      for(const name of ['Inventory','Launcher','Topology']){
+        current=name;render()
+        for(const label of ['new-worker','isolated'])
+          if(!$('article').textContent.includes(label))throw Error('Missing resource in '+name)
+        if(name==='Launcher'&&$('article a'))throw Error('Invented link')
+      }
+      const layer=$('select[aria-label="Topology view"]')
+      for(const value of ['Network membership','Published ports','All binds','Native units']){
+        layer.value=value;layer.onchange()
+        if(!graphs[0].nodes().length)throw Error('Empty '+value)
+        if(value==='Network membership'&&!graphs[0].nodes('[label="floor"]').length)throw Error('Membership')
+      }
+      $('#reset').click()
       const md='# Tasks\r\n- [ ] One\r\n'
       if(edit(md,md,'toggle',1)!=='# Tasks\r\n- [x] One\r\n')throw Error('Markdown')
       let failures=0
@@ -94,6 +113,6 @@ const {pathToFileURL}=require('node:url')
     })
     await page.click('#reset')
     assert.deepEqual(errors,[])
-    console.log('16 components × 7 scenarios × 2 widths, graph, editing, search, privacy and mobile passed')
+    console.log('17 components × 7 scenarios × 2 widths, graph, editing, search, privacy and mobile passed')
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

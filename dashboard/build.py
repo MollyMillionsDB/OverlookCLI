@@ -54,6 +54,15 @@ def fixture():
                 monitors=[dict(name="Storage audit", last_health="healthy", age_s=18, max_age_s=180,
                                freshness="fresh", observed_count=0, unknown_count=0, stable_count=0,
                                delivery_status="current")])
+    data.update(
+        connections=[dict(kind="network", resource="gallery", container=n) for n in ("cinema","gateway")]
+        + [dict(kind="published", resource="443/tcp", address="127.0.0.1", port=9443, container="gateway"),
+           dict(kind="Triggers", resource="audit.service", unit="audit.timer")],
+        devices=[dict(name="vda", type="disk", bytes=512*2**30, readonly=False)],
+        interfaces=[dict(name="lan0", state="UP", addresses=["192.0.2.7/24"])],
+        listeners=[dict(protocol="tcp", state="LISTEN", address="127.0.0.1", port=9443)],
+        usage=[dict(name="cinema", cpu="1.5%", memory="12MiB / 4GiB")],
+        audit=[dict(domain="containers", reference=7, observed=7, assessment="matched")])
     db = sqlite3.connect(":memory:")
     for i in range(61):
         data["host"][0].update(uptime_s=982000+i*60, available_kib=int(9e6+1e6*math.cos(i/7)))

@@ -113,7 +113,7 @@ pinned CSS and graph assets from GitHub and checks their digests before
 embedding. Every run repeats the download. Only the installed discovery
 binary runs via sudo. Data flows into an ordinary-user process. The host,
 scoped profile and broad inventory are separate reports and may race.
-The broad report supplies checks, containers and relationships. The scoped
+The broad report supplies checks, containers, relationships and structural links. With rc6, two additional passes sample resources and compare native inventories. The scoped
 report supplies host, mounts and monitor evidence. Partial results are
 retained. A three-second interval supplies a second CPU point. This does
 not establish trends. Review Coverage before interpreting the graph.
@@ -146,7 +146,10 @@ Choose only trusted endpoints and deliberately approved excerpts.
   News discussion links are projected. Titles and transfer names are private.
 - A separate optional ~/.config/overlook/review-tasks.md (mode 600, maximum
   16 KiB) provides checklist lines for test edits. Edits stay in the tab.
-  No shared task document or write backend is assumed.
+  To read a shared checklist instead, include its approved section in
+  sections and set task_document to the exact subject basename without
+  .md. This takes precedence over the local file. Only checkbox lines reach
+  the editor. Editing never writes to the original document.
 
 Missing providers stay disabled. Failed providers are isolated. Check file
 visibility, trusted certificates and endpoint availability privately before
@@ -160,3 +163,31 @@ sources. Unresponsive kernel filesystem I/O can outlive user-space deadlines.
 Defer Home, Work and Infrastructure composition to 9K. Deployment behind Nginx needs a
 separate access review, live evidence and rollback plan. Native checks and
 delivery retain ownership. No new environments are enrolled.
+
+## 9J · Completeness checks
+
+New containers enter Inventory, the topology node list and Launcher's
+unassigned section by identity on every capture. The launcher shows only
+configured shortcuts as clickable. Use service mappings for preferred URLs.
+Use the Network panel to compare sockets and publications. Named projects
+are structural groups. Membership never proves application dependency.
+Storage traces scoped path evidence. Switch views for network membership,
+all declared binds, published ports and one-hop systemd references. Large
+maps above 400 nodes or 800 edges explicitly require narrower scope.
+A disconnected node has no represented edge in that view.
+
+Coverage shows independent set comparisons, unsupported sources, unassigned
+containers and configured targets absent from discovery. None observed
+means the collector returned no matching records. Unknown means insufficient
+evidence. Not inspected means outside the report. Not applicable is used
+for a stopped container's resource sample. Partial, denied, unavailable,
+timeout and stale remain distinct. Missing native probes, failed services
+and missing configuration are separate issues. No attempt is made to infer
+HTTP health, configured but inactive health checks, proxy routes, application
+credentials, database dependencies or past inventory changes.
+
+Check a newly introduced container, one without links, a hidden auxiliary
+service, a stopped worker, a timer and a failed source. Compare equal-count
+but different identity sets. Test withheld private notes and unavailable
+providers. Keep Feeds separate from Services and Work separate from Documents.
+The independent checks compare immediate enumerations, not historical drift.

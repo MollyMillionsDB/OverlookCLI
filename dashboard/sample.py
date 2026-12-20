@@ -9,7 +9,13 @@ from pathlib import Path
 
 FIELDS = {
     "host": "os kernel arch cpus uptime_s memory_kib available_kib",
-    "docker": "name state image project service policy restarts health",
+    "docker": "id name state image project service policy restarts health",
+    "connections": "kind resource container unit destination readonly address port",
+    "interfaces": "name state addresses",
+    "listeners": "protocol state address port",
+    "devices": "name type bytes readonly",
+    "usage": "name cpu memory",
+    "audit": "domain reference observed assessment missing_count extra_count missing extra outside_loaded",
     "checks": "kind name state health assessment restarts load substate last_result last_trigger next_trigger sample avg10 avg60 avg300 docker_complete systemd_complete containers units docker_count systemd_count",
     "monitors": "name last_health freshness age_s max_age_s checked_at observed_count unknown_count stable_count delivery_status",
     "mounts": "namespace target present type device readonly root source host_candidates host_match",
@@ -29,16 +35,17 @@ def project(report):
         rows = result.get("data", [])
         status = result.get("status", "missing")
         reasons = sorted({d["reason"] for d in result.get("diagnostics", [])})
-        if len(rows) > 1024:
+        limit = 4096 if key == "connections" else 1024
+        if len(rows) > limit:
             status = "partial"
             reasons.append("display limit")
         out["coverage"][key] = dict(status=status, reasons=reasons[:20])
         out[key] = []
-        for row in rows[:1024]:
+        for row in rows[:limit]:
             clean = {}
             for name in fields.split():
                 value = row.get(name)
-                if name in ("host_candidates", "uninspected") and isinstance(value, list):
+                if name in ("host_candidates", "uninspected", "addresses", "missing", "extra") and isinstance(value, list):
                     clean[name] = [s for s in value[:32] if isinstance(s, str)]
                 elif isinstance(value, (str, bool, int, float)):
                     if name == "source" and any(x in str(value) for x in ("@", "?", "://")):

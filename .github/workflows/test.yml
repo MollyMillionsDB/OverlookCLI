@@ -66,6 +66,14 @@ jobs:
           capture_id=$(python -c 'import uuid; print(uuid.uuid4().hex)')
           bash dashboard/capture.sh "$capture_id" e30= example L21udC9leGFtcGxl
           test -s "/tmp/lab-$capture_id/review.html"
+          python - "/tmp/lab-$capture_id/review.html" <<'PY'
+          import json, pathlib, sys
+          html = pathlib.Path(sys.argv[1]).read_text()
+          sample = json.JSONDecoder().raw_decode(html.split("const captured=", 1)[1])[0]
+          assert sample["audit"] and sample["devices"] and sample["interfaces"]
+          assert any(r.get("container") == "loom" for r in sample["connections"])
+          assert any(r.get("name") == "example-app" for r in sample["docker"])
+          PY
           sudo chmod 666 /var/lib/overlook-fs-monitor/status.json
           test "$(sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; print(json.load(sys.stdin)["results"]["monitors"]["status"])')" = denied
           sudo rm /var/lib/overlook-fs-monitor/status.json

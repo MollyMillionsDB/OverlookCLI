@@ -25,5 +25,14 @@ report() {
     report -Hj
     sleep 3
     report -p "$3" -Hkwj
-    report -drkj "${paths[@]}"
+    if /usr/local/bin/overlook --describe connections >/dev/null 2>&1; then
+        report -drkj --connections "${paths[@]}"
+        echo "Reading devices, interfaces, sockets and usage..." >&2
+        report --devices --interfaces --listeners --usage -j
+        echo "Comparing independent native inventories..." >&2
+        report --audit -j
+    else
+        echo "Older CLI installed. Structural and audit sources unavailable." >&2
+        report -drkj "${paths[@]}"
+    fi
 } | PYTHONPATH="$root" python3 -s -m dashboard.review "$config"

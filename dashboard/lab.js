@@ -65,6 +65,7 @@ function model(){
 function alerts(d){
   const list=[]
   for(const [k,v] of Object.entries(d.sources||{}))if(v===null)list.push(k+' · '+(d.source_errors?.[k]||'source unavailable'))
+  if(d.sources?.kb?.skipped)list.push('KB · '+d.sources.kb.skipped+' skipped')
   if(mode==='Stale')list.push('Snapshot is stale')
   const affected=[]
   for(const [name,r] of Object.entries(d.coverage)){
@@ -75,6 +76,7 @@ function alerts(d){
     else list.push(name+' · '+r.status)
   }
   if(affected.length)list.push('Incomplete systemd inventory · '+affected.join(' and '))
+  for(const r of d.audit||[])if(['different','partial','unknown'].includes(r.assessment))list.push(r.domain+' inventory · '+r.assessment)
   for(const m of d.monitors){
     if(m.freshness!=='fresh')list.push(m.name+' · '+m.freshness)
     if(m.last_health!=='healthy')list.push(m.name+' · last '+m.last_health)
@@ -85,13 +87,14 @@ function alerts(d){
   return list
 }
 function overview(p){
-  const g=box(p,'grid'),issues=alerts(data),h=data.history.at(-1),cs=data.checks.filter(r=>r.kind==='container')
+  const g=box(p,'grid'),issues=alerts(data),h=data.history.at(-1),cs=containersOf(data)
   stat(g,'Attention',issues.length,null,issues.length?'warn':'accent')
-  stat(g,'Healthy checks',cs.length?cs.filter(r=>r.assessment==='healthy').length+' / '+cs.filter(r=>r.health||['healthy','unhealthy','starting'].includes(r.assessment)).length:'—')
+  const checked=cs.filter(r=>r.health||['healthy','unhealthy','starting'].includes(r.assessment))
+  stat(g,'Healthy checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' / '+checked.length:'—')
   stat(g,'CPU usage',pct(h?.cpu),h?.cpu)
   stat(g,'Memory used',pct(h?.memory),h?.memory)
   if(!cs.length)el(p,'p','No container evidence in this sample.','warn')
-  el(p,'p',cs.filter(c=>c.assessment==='running_unchecked').length+' running without health checks.','muted')
+  if(cs.length)el(p,'p',cs.length+' containers · '+cs.filter(c=>c.assessment==='running_unchecked').length+' running without a check result · '+cs.filter(c=>!c.assessment).length+' unassessed.','muted')
   issues.forEach(v=>el(p,'div',v,'warn note'))
 }
 function host(p){
@@ -140,21 +143,61 @@ function chart(p){
   }
   draw()
 }
+function containersOf(d){
+  const found=new Map()
+  for(const row of d.docker)found.set(row.name,{...row,kind:'container'})
+  for(const row of d.checks)if(row.kind==='container')
+    found.set(row.name,{...found.get(row.name),...row})
+  for(const row of d.connections||[])if(row.container&&!found.has(row.container))
+    found.set(row.container,{kind:'container',name:row.container})
+  return [...found.values()].sort((a,b)=>a.name.localeCompare(b.name))
+}
+function absence(key){
+  const state=data.coverage[key]
+  if(!state||state.status==='missing')return 'Not inspected'
+  return state.status==='ok'?'None observed':'Unknown · '+[state.status,...state.reasons].join(' · ')
+}
+function facts(c){
+  const links=(data.connections||[]).filter(r=>r.container===c.name)
+  const usage=data.usage?.find(r=>r.name===c.name)
+  return {...c,project:c.project||absence('docker'),
+    health:c.health||(c.assessment==='running_unchecked'?'Running · no check result':'Unknown'),
+    networks:links.filter(r=>r.kind==='network').map(r=>r.resource).join(', ')||absence('connections'),
+    published:links.filter(r=>r.kind==='published').map(r=>r.address+':'+r.port+' → '+r.resource).join(', ')||absence('connections'),
+    binds:links.filter(r=>r.kind==='bind').map(r=>r.resource+' → '+r.destination+(r.readonly?' ro':' rw')).join('\n')||absence('connections'),
+    usage:usage?usage.cpu+' CPU · '+usage.memory:c.state&&c.state!=='running'?'Not applicable':absence('usage')}
+}
+function endpoints(p){
+  for(const key of ['interfaces','listeners','published']){
+    const rows=key==='published'?(data.connections||[]).filter(r=>r.kind===key):(data[key]||[])
+    el(p,'div',key+' · '+rows.length,'over mt-3')
+    if(!rows.length)el(p,'small',absence(key==='published'?'connections':key))
+    for(const r of rows){
+      if(key==='interfaces')line(p,r.name+' · '+r.state,r.addresses?.join(', ')||'No addresses observed')
+      else line(p,r.address+' : '+r.port,r.container?r.container+' → '+r.resource:r.protocol+' · '+r.state)
+    }
+  }
+  el(p,'small','Local sockets and published ports do not establish external reachability or application health.')
+}
 function inventory(p){
-  const b=box(p,'stack'),q=el(b,'input');q.placeholder='Filter by name'
+  const b=box(p,'stack'),q=el(b,'input');q.placeholder='Filter by name or project'
   const s=select(b,'Kind',['All','Containers','Units'],draw),list=box(p)
   q.oninput=draw
   function draw(){
     list.replaceChildren()
-    for(const c of data.checks.filter(c=>['unit','container'].includes(c.kind)&&(!s.selectedIndex||c.kind===s.value.toLowerCase().slice(0,-1))&&c.name.toLowerCase().includes(q.value.toLowerCase()))){
-      const more=c.kind==='container'?data.docker.find(d=>d.name===c.name):{}
-      detail(list,c.name+'   ·   '+c.assessment.replaceAll('_',' '),{...more,...c})
+    const rows=[...containersOf(data),...data.checks.filter(r=>r.kind==='unit')]
+    for(const c of rows){
+      if(s.selectedIndex&&c.kind!==s.value.toLowerCase().slice(0,-1))continue
+      if(!(c.name+' '+(c.project||'')).toLowerCase().includes(q.value.toLowerCase()))continue
+      detail(list,c.name+' · '+(c.assessment||c.state||'unknown').replaceAll('_',' '),c.kind==='container'?facts(c):c)
     }
-    if(!list.children.length)el(list,'p','No matches')
+    if(!list.children.length)el(list,'p',q.value?'No matches':absence('checks'))
   }draw()
 }
 function mounts(p){
   el(p,'p','Capacity is sampled on local root only.','muted')
+  for(const disk of data.devices||[])line(p,disk.name+' · '+disk.type,(disk.bytes/2**30).toFixed(2)+' GiB')
+  if(!data.devices?.length)line(p,'Block devices',absence('devices'))
   for(const m of data.mounts)if(m.present===false)line(p,m.namespace+' · '+m.target,'Not observed','warn')
   else detail(p,m.namespace+'  ·  '+m.target+'  /  '+m.type+'  /  '+(m.readonly?'ro':'rw'),m)
   el(p,'p','Shared views','over')
@@ -171,6 +214,16 @@ function monitoring(p){
   el(p,'small','Last recorded results only. Native monitoring owns notifications.')
 }
 function coverage(p){
+  const all=containersOf(data),links=imported?data.sources?.services||[]:config
+  const mapped=new Set(links.map(entry=>entry[imported?3:4]))
+  const unmapped=all.filter(c=>!mapped.has(c.name)).map(c=>c.name)
+  const unmatched=[...mapped].filter(name=>!all.some(c=>c.name===name))
+  detail(p,'Launcher · '+unmapped.length+' of '+all.length+' without a shortcut',{
+    unclassified:unmapped.join(', ')||'None observed','configured but unseen':unmatched.join(', ')||'None observed'})
+  for(const row of data.audit||[])detail(p,row.domain.replaceAll('_',' ')+' · '+row.assessment,row)
+  if(data.audit?.length)el(p,'p','This comparison uses an additional inventory pass. Changes between samples are possible.','muted')
+  if(!data.audit?.length)line(p,'Independent audit',absence('audit'))
+  el(p,'small','Comparisons are point-in-time. Unit files may include templates and aliases. A missing link is not a service failure.')
   if(data.version)line(p,'Installed CLI',data.version)
   if(data.scope){
     detail(p,'Scope · mounted namespaces',data.scope.mounts)
@@ -188,6 +241,8 @@ function topology(p){
   const focus=select(bar,'Focus',['All nodes','Upstream','Downstream','Both directions'],highlight)
   focus.selectedIndex=3
   const grouping=select(bar,'Group containers',['Containers','Compose projects'],draw)
+  const layer=select(bar,'Topology view',['Storage','Network membership','Published ports','All binds','Native units'],draw)
+  const unit=select(bar,'Native unit',Array.from(new Set(data.checks.filter(r=>r.kind==='unit').map(c=>c.name).concat((data.connections||[]).filter(r=>r.unit).map(r=>r.unit)))).sort(),draw)
   const pick=select(bar,'Select node',['Select a node…'],()=>{node=cy.getElementById(pick.value);if(!node.length)node=null;highlight()})
   const palette=getComputedStyle(p),color=k=>palette.getPropertyValue('--map-'+k).trim()
   const colors={Observed:color('observed'),Declared:color('declared'),Inferred:color('inferred'),Native:color('native')}
@@ -204,6 +259,7 @@ function topology(p){
   el(help,'summary','How to read this map')
   for(const [title,desc] of [
     ['Boxes','Green shows storage paths, blue shows containers or projects, and purple shows systemd units.'],
+    ['Views','Storage uses the selected paths. All binds includes declared sources outside those paths. Native units shows one hop around the selected unit. Network membership does not prove traffic.'],
     ['Direction','Follow arrows downstream to possible consumers. Trace them upstream to find resources a service may depend on.'],
     ['Parallel arrows','Observed means a mount was visible. Declared means a bind was configured. Both may describe the same connection.'],
     ['Dashed arrows','An indirect connection through a shared view is inferred. Actual file use is unknown.'],
@@ -212,35 +268,42 @@ function topology(p){
   ]){const row=el(help,'p',null,'muted');el(row,'strong',title+' · ');el(row,'span',desc)}
   const info=box(p)
   let cy,node
-  button(tools,'−',()=>cy.zoom(cy.zoom()/1.25));button(tools,'+',()=>cy.zoom(cy.zoom()*1.25))
-  button(tools,'Fit',()=>cy.fit(undefined,32))
+  button(tools,'−',()=>cy?.zoom(cy.zoom()/1.25));button(tools,'+',()=>cy?.zoom(cy.zoom()*1.25))
+  button(tools,'Fit',()=>cy?.fit(undefined,32))
   button(tools,'Clear',()=>{node=null;highlight()})
   function highlight(){
     if(!cy)return
     info.replaceChildren();cy.elements().removeClass('dim chosen')
-    focus.disabled=!node?.isNode()
+    focus.disabled=!node?.isNode()||layer.selectedIndex===1
     pick.selectedIndex=0
     if(!node){
+      if(layer.selectedIndex===1){hint.textContent='Lines show membership only. Select a network to highlight its members.';return}
       hint.textContent=cy.nodes().length?'Select a box or choose a node above to enable direction. Click an arrow for evidence.':'No connections match this filter.'
       return
     }
     if(node.isNode())pick.value=node.id()
     let keep=node
     if(node.isNode()){
-      if([1,3].includes(focus.selectedIndex))keep=keep.union(node.predecessors())
-      if([2,3].includes(focus.selectedIndex))keep=keep.union(node.successors())
-      if(!focus.selectedIndex)keep=cy.elements()
+      if(layer.selectedIndex===1)keep=node.closedNeighborhood()
+      else if([1,3].includes(focus.selectedIndex))keep=keep.union(node.predecessors())
+      if(layer.selectedIndex!==1&&[2,3].includes(focus.selectedIndex))keep=keep.union(node.successors())
+      if(layer.selectedIndex!==1&&!focus.selectedIndex)keep=cy.elements()
       const count=keep.nodes().length-1
-      const meaning=['all other nodes','possible upstream dependencies','possible downstream consumers','connected nodes'][focus.selectedIndex]
+      const meaning=layer.selectedIndex===1?'direct associations':['all other nodes','possible upstream dependencies','possible downstream consumers','connected nodes'][focus.selectedIndex]
       hint.textContent=node.data('label')+' · '+count+' '+meaning
     }else{
       keep=node.union(node.connectedNodes())
-      hint.textContent=node.source().data('label')+' → '+node.target().data('label')+' · '+node.data('kind')
+      hint.textContent=node.source().data('label')+(layer.selectedIndex===1?' · ':' → ')+node.target().data('label')+' · '+node.data('kind')
     }
     cy.elements().difference(keep).addClass('dim');node.addClass('chosen')
     el(info,'b',node.data('label')||node.data('kind'))
     if(node.data('type')==='project')
       line(info,'Project members',data.docker.filter(d=>d.project===node.data('label')).map(d=>d.name).join(', '))
+    if(node.data('type')==='container'){
+      const c=containersOf(data).find(c=>c.name===node.data('label'))
+      if(c)detail(info,'Container details',facts(c))
+      if(!node.degree())el(info,'small','No links in this view. Other relationships may be unknown.')
+    }
     const rows=node.isNode()?node.connectedEdges().intersection(keep):node
     rows.forEach(e=>detail(info,e.data('row').relation+' · '+e.data('row').subject,e.data('row')))
   }
@@ -259,7 +322,25 @@ function topology(p){
       return key
     }
     function edge(source,target,kind,row){edges.push({data:{source,target,kind,row,color:colors[kind]}})}
-    for(const r of data.relationships){
+    const view=layer.selectedIndex
+    unit.hidden=view!==4
+    filter.hidden=view!==0
+    grouping.hidden=view===4
+    legend.hidden=view!==0
+    if(view!==4)for(const c of containersOf(data))id('container',c.name)
+    if(view===4&&unit.value)id('unit',unit.value)
+    for(const r of data.connections||[]){
+      const row={...r,relation:r.kind,subject:r.container||r.unit}
+      if(view===1&&r.kind==='network')edge(id('network',r.resource),id('container',r.container),'Observed',row)
+      if(view===2&&r.kind==='published')edge(id('container',r.container),id('endpoint',r.address+':'+r.port+'/'+r.resource.split('/')[1]),'Observed',row)
+      if(view===3&&r.kind==='bind')edge(id('path',r.resource),id('container',r.container),'Declared',row)
+      if(view===4&&r.unit&&(r.unit===unit.value||r.resource===unit.value)){
+        const pair=[id('unit',r.resource),id('unit',r.unit)]
+        if(r.kind==='Triggers')pair.reverse()
+        edge(...pair,'Native',row)
+      }
+    }
+    if(view===0)for(const r of data.relationships){
       const kind=({observed_mount:'Observed',declared_bind:'Declared',inferred_via_shared_view:'Inferred'})[r.relation]||
         (/^(required|wanted|bound|ordering)_(path|mount)$/.test(r.relation)?'Native':null)
       if(!kind||filter.selectedIndex&&filter.value!==kind)continue
@@ -270,15 +351,20 @@ function topology(p){
       }else edge(start,target,kind,r)
     }
     for(const {data:n} of nodes.values())el(pick,'option',n.label+' · '+n.type).value=n.id
+    if(edges.length>800||nodes.size>400){
+      hint.textContent='Map exceeds the interactive limit. Narrow the discovery scope. Inventory remains available.'
+      focus.disabled=true;pick.disabled=true;info.replaceChildren();cy=null;return
+    }
+    pick.disabled=false
     cy=cytoscape({container:area,elements:[...nodes.values(),...edges],minZoom:.15,maxZoom:3,
       style:[
         {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':12,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
         {selector:'node[type="path"]',style:{'background-color':color('path')}},
         {selector:'node[type="unit"]',style:{'background-color':color('unit')}},
-        {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
+        {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':view===1?'none':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
         {selector:'edge[kind="Inferred"]',style:{'line-style':'dashed'}},
         {selector:'.dim',style:{opacity:.18}},{selector:'node.chosen',style:{'border-color':'white','border-width':2}}],
-      layout:{name:'breadthfirst',directed:true,padding:26,spacingFactor:1.04}})
+      layout:{name:'breadthfirst',directed:view!==1,padding:26,spacingFactor:1.04}})
     graphs.push(cy)
     const graph=cy
     const resize=new ResizeObserver(()=>{if(!graph.destroyed())graph.resize().fit(undefined,28)})
@@ -317,6 +403,15 @@ function services(p){
         el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
       }
     }
+    const shortcuts=new Set(entries.map(r=>r.container))
+    const unclassified=containersOf(data).filter(c=>!shortcuts.has(c.name)&&matches(c.name+' '+(c.project||'')))
+    if(unclassified.length){
+      const section=el(list,'details')
+      section.open=!!q.value
+      el(section,'summary','Discovered without a shortcut · '+unclassified.length)
+      el(section,'small','Includes supporting containers. A published port alone does not identify a safe web URL.')
+      for(const c of unclassified)detail(section,c.name+' · '+(c.project||'Unclassified'),facts(c))
+    }
     if(q.value&&imported)for(const item of data.sources?.kb?.items||[])
       if(matches(item.name+' '+item.home))line(list,item.name,item.home)
     if(q.value)for(const [name,md] of Object.entries(docs))if(matches(name+' '+md))detail(list,'KB · '+name,{document:md})
@@ -353,12 +448,12 @@ function news(p,priv){
 function work(p){
   if(imported){
     const kb=data.sources.kb,items=kb.items.filter(x=>x.status)
-    const labels=[...new Set(['in-progress','idea','interested','done',...items.map(r=>r.status),'All'])]
+    const labels=[...new Set(['in-progress','done',...items.map(r=>r.status),'All'])]
     const s=select(box(p,'stack'),'Project status',labels,drawActual),list=box(p)
     function drawActual(){
       list.replaceChildren()
       const rows=items.filter(r=>s.value==='All'||r.status===s.value)
-      el(list,'small',rows.length+' entries · '+kb.skipped+' skipped during collection')
+      el(list,'small',rows.length+' entries · '+(kb.items.length-items.length)+' without status · '+kb.skipped+' skipped during collection')
       for(const row of rows)line(list,row.name,row.home+' · '+row.status)
     }
     drawActual();return
@@ -399,11 +494,12 @@ function taskPanel(p){
   detail(p,'View Markdown',{source:expected})
 }
 const groups={
-  Infrastructure:{Overview:overview,'Host & capacity':host,History:chart,Inventory:inventory,Mounts:mounts,Monitoring:monitoring,
+  Infrastructure:{Overview:overview,'Host & capacity':host,History:chart,Inventory:inventory,Network:endpoints,Mounts:mounts,Monitoring:monitoring,
     Attention:p=>{const a=alerts(data);if(!a.length)el(p,'p','No reported issues in this sample.','accent');a.forEach(t=>el(p,'p',t,'warn note'))},
     Coverage:coverage,Topology:topology},
-  Services:{Launcher:services,Transmission:transferPanel,TorrentLeech:p=>news(p,true),'Hacker News':p=>news(p,false)},
-  Knowledge:{Projects:work,Tasks:taskPanel,Documents:knowledge}}
+  Services:{Launcher:services,Transmission:transferPanel},
+  Feeds:{TorrentLeech:p=>news(p,true),'Hacker News':p=>news(p,false)},
+  Work:{Projects:work,Tasks:taskPanel},Knowledge:{Documents:knowledge}}
 const panels=Object.assign({},...Object.values(groups))
 for(const [group,items] of Object.entries(groups)){
   el($('nav'),'h3',group)
@@ -419,7 +515,7 @@ file.onchange=async()=>{
     if(f.size>12582912)throw Error()
     const d=JSON.parse(await f.text())
     if(!Number.isSafeInteger(d.at)||!d.history?.length||d.history.at(-1).at!==d.at||
-       !Object.keys(fixture.coverage).every(k=>Array.isArray(d[k])&&d.coverage[k].status))throw Error()
+       !['host','docker','checks','mounts','monitors','relationships'].every(k=>Array.isArray(d[k])&&d.coverage[k].status))throw Error()
     activate(d)
   }catch{ $('#reset').click();$('footer').textContent='Invalid dashboard sample. Use the output of dashboard.sample.' }
 }
@@ -454,13 +550,15 @@ function render(){
       if(name==='Tasks'&&src.tasks==null){
         el(p,'p','No shared task document connected. Switch to synthetic mode for disposable edits.','muted');continue
       }
-      if(src[key]==null&&!(name==='Launcher'&&src.kb)){
+      if(src[key]==null&&name!=='Launcher'){
         el(p,'p',key in src?(data.source_errors?.[key]||'Source unavailable at capture.'):'Source disabled for this capture.','warn note');continue
       }
       if(name==='Documents'&&!Object.keys(docs).length){
         el(p,'p','No selected sections available.','muted');continue
       }
     }
+    if(imported&&['Topology','Network'].includes(name)&&data.coverage.connections?.status!=='ok')
+      el(p,'p','Structural links · '+absence('connections'),'warn note')
     if(imported&&data.coverage.relationships.status!=='ok'&&['Topology','Mounts'].includes(name))
       el(p,'p','Incomplete relationship search · inspect Coverage.','warn note')
     if(mode==='Stale')el(p,'p','Historical sample · current state unknown.','warn note')

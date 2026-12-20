@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from dashboard.knowledge import knowledge
 from dashboard.providers import rpc, headlines, request
-from dashboard.review import bounded, merge, services, read_report
+from dashboard.review import supplement, bounded, merge, services, read_report
 from io import BytesIO
 
 
@@ -21,6 +21,13 @@ class ReviewTests(unittest.TestCase):
             errors = {}
             self.assertIsNone(bounded(fail, 1, errors, "kb"))
             self.assertEqual(errors, {"kb": label})
+
+    @unittest.skipUnless(hasattr(__import__("signal"), "SIGALRM"), "Linux deadline")
+    def test_selected_task_section(self):
+        with patch("dashboard.review.knowledge", return_value={"docs": {
+                "List": "## Work\n- [ ] New\n- [x] Done\nCANARY"}}):
+            sources = supplement(dict(vault="/example", areas=[], task_document="List"))
+            self.assertEqual(sources["tasks"], "- [ ] New\n- [x] Done")
 
     def test_scopes_and_ancestor(self):
         scoped = dict(schema_version=1, observed_at="2026-01-01T10:00:00Z",

@@ -49,7 +49,7 @@ def merge(scoped, broad):
     wide = project(broad)
     if abs(sample["at"]-wide["at"]) > 90:
         raise ValueError()
-    for k in ("docker", "checks", "relationships"):
+    for k in ("docker", "checks", "relationships", "connections"):
         sample[k] = wide[k]
         sample["coverage"][k] = wide["coverage"][k]
     # Older discovery versions returned parent-only systemd references.
@@ -98,6 +98,10 @@ def supplement(config, errors=None):
     if config.get("vault"):
         sources["kb"] = bounded(lambda: knowledge(config["vault"], config["areas"],
                                                  config.get("sections", {})), 12, errors, "kb")
+    if config.get("task_document"):
+        doc = (sources.get("kb") or {}).get("docs", {}).get(config["task_document"])
+        sources["tasks"] = None if doc is None else "\n".join(
+            line for line in doc.splitlines() if line.startswith(("- [ ] ", "- [x] ", "- [X] ")))
     if config.get("rpc"):
         sources["rpc"] = bounded(lambda: rpc(config["rpc"], config.get("auth")), 10)
     if config.get("tracker"):
@@ -115,6 +119,18 @@ def capture(config, stream):
         local = counters()
         broad = read_report(stream)
         sample = record(db, "review", merge(scoped, broad), local)
+    for keys in (("devices", "interfaces", "listeners", "usage"), ("audit",)):
+        line = stream.readline(8388609)
+        if not line:
+            break  # Legacy three-report captures
+        if len(line) > 8388608:
+            raise ValueError()
+        more = project(json.loads(line))
+        if abs(more["at"]-sample["at"]) > 90:
+            raise ValueError()
+        for key in keys:
+            sample[key] = more[key]
+            sample["coverage"][key] = dict(more["coverage"][key], at=more["at"])
     sample["source_errors"] = {}
     sample["sources"] = supplement(config, sample["source_errors"])
     return sample
@@ -138,6 +154,10 @@ def main():
     for key, reason in sample["source_errors"].items():
         print(key, reason)
     print("Capture", sample["version"], {k:v["status"] for k,v in sample["coverage"].items()})
+    print("Resource counts", {k: len(sample[k]) for k in
+                             ("docker","connections","devices","interfaces","listeners","usage")})
+    for r in sample["audit"]:
+        print(r["domain"], r["assessment"], "reference", r.get("reference"), "observed", r.get("observed"))
     sources = sample["sources"]
     for k in ("services", "kb", "rpc", "news", "tracker"):
         print(k, "disabled" if k not in sources else "unavailable" if sources[k] is None else "loaded")
@@ -150,4 +170,4 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
-        sys.exit("Review failed. Check three CLI reports, config permissions and build assets.")
+        sys.exit("Review failed. Check CLI reports, config permissions and build assets.")
