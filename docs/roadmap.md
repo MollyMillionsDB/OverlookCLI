@@ -44,10 +44,14 @@ Step 6 isolated branch [`step-6-relationships`](https://github.com/MollyMillions
 
 [Linux CI 50617080681](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50617080681) passed 51 tests on Python 3.10 and 3.14, including a synthetic 273-unit inventory, timeout handling, split retries and ancestor filtering. rc4 remains the last live-verified installation. Deployment requires separate acceptance.
 
-### Step 9 · Component review pending
+### Step 9 · Real-data review pending
 
 The owner approved 9A–9G as isolated development. [Component lab](https://github.com/MollyMillionsDB/OverlookCLI/commit/e72efcf9da68a622fbfb9116bc7a04d927a21a59) and [Compose grouping and browser test fix](https://github.com/MollyMillionsDB/OverlookCLI/commit/9a5a3fac58f5f28eef8aea6dc3c683075ccf9a1f) implement the offline lab, local sampler, infrastructure views, evidence graph, launcher, transfer and feed adapters, selected Markdown, projects and sandbox tasks. See the [review guide](https://github.com/MollyMillionsDB/OverlookCLI/blob/main/dashboard/README.md).
 
 [Linux CI 50625245579](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50625245579) passed 57 tests on Python 3.10 and 3.14, install and rollback, Docker, local host sampling, benchmark and Chrome checks for 16 components across seven previews and two widths. Local Edge checks also passed. The first runner could not download a compatible browser shell, resolved using hosted Chrome.
 
-**Stop at 9H for owner review.** Evaluate usefulness, missing evidence and combinations before 9I layout. No operator installation needed. Private services, feeds and KB content use fixtures. Edits are disposable. No live task writes, production dashboard, policy management, host enrollment or notification changes. Milestone D remains open. Step 10 follows dashboard acceptance.
+**9H passed visual review.** The owner approved real-source testing before composition. The revised sequence is 9I source integration, 9J real-data review and refinement, 9K composition, 9L integrated acceptance, then 9M production deployment and verification under milestone D. Step 10 follows dashboard acceptance.
+
+**9I implementation, 9J evidence pending.** [Capture adapters](https://github.com/MollyMillionsDB/OverlookCLI/commit/66abb66a68f0055d49a92d6e23e5dd3780504b00) and [private review boundaries](https://github.com/MollyMillionsDB/OverlookCLI/commit/903c6ebbc5cd09186b415acd77023942abce3da9) support one-shot server snapshots. [CI 50630646699](https://github.com/MollyMillionsDB/OverlookCLI/actions/runs/50630646699) passed on Python 3.10 and 3.14 with 62 tests, disposable Linux capture, install and rollback, browser and benchmark jobs. No production acceptance inferred. See the [capture guide](https://github.com/MollyMillionsDB/OverlookCLI/blob/main/dashboard/README.md).
+
+Next obtain the operator's capture summary and component feedback. Verify scopes, missing sources, topology, task sandbox and private links before composition. No scheduled refresh, production service, shared task writes or native notification changes.
