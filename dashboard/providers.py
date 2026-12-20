@@ -73,5 +73,18 @@ def headlines(url, private=False):
         link = item.findtext("comments") or ""
         if title and not re.search(r"https?://|passkey|magnet:", title, re.I):
             allowed = not private and re.fullmatch(r"https://news\.ycombinator\.com/item\?id=\d+", link)
-            rows.append(dict(title=title, url=link if allowed else None))
+            row = dict(title=title, url=link if allowed else None)
+            if not private:
+                from email.utils import parsedate_to_datetime
+                from urllib.parse import urlsplit
+                article = item.findtext("link") or ""
+                try:
+                    parsed = urlsplit(article)
+                    if (parsed.scheme in ("https", "http") and parsed.hostname and not parsed.username
+                            and "\\" not in article and not re.search(r"\s", article)):
+                        row.update(article=article, domain=parsed.hostname)
+                    row["published"] = int(parsedate_to_datetime(item.findtext("pubDate") or "").timestamp())
+                except (TypeError, ValueError, OverflowError):
+                    pass
+            rows.append(row)
     return rows

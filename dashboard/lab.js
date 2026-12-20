@@ -64,9 +64,10 @@ function model(){
 }
 function alerts(d){
   const list=[]
-  for(const [k,v] of Object.entries(d.sources||{}))if(v===null)list.push(k+' · '+(d.source_errors?.[k]||'source unavailable'))
+  for(const [k,v] of Object.entries(d.sources||{}))if(v===null&&!(k==='tasks'&&d.sources.kb===null))list.push('Source · '+k+' · '+(d.source_errors?.[k]||'source unavailable'))
   if(d.sources?.kb?.skipped)list.push('KB · '+d.sources.kb.skipped+' skipped')
-  if(mode==='Stale')list.push('Snapshot is stale')
+  if(d.sources?.proxy?.status==='partial')list.push('Source · proxy coverage partial')
+  for(const job of d.jobs||[])if(job.issue&&(job.watched||job.issue==='failed'))list.push(job.name+' · '+job.issue)
   const affected=[]
   for(const [name,r] of Object.entries(d.coverage)){
     if(r.status==='ok')continue
@@ -95,7 +96,14 @@ function overview(p){
   stat(g,'Memory used',pct(h?.memory),h?.memory)
   if(!cs.length)el(p,'p','No container evidence in this sample.','warn')
   if(cs.length)el(p,'p',cs.length+' containers · '+cs.filter(c=>c.assessment==='running_unchecked').length+' running without a check result · '+cs.filter(c=>!c.assessment).length+' unassessed.','muted')
-  issues.forEach(v=>el(p,'div',v,'warn note'))
+  displayIssues(p,issues.slice(0,5))
+  if(issues.length>5)el(p,'small','See Attention for all '+issues.length+' entries.')
+}
+function displayIssues(p,issues){
+  for(const t of issues){
+    const failure=/ · (failed|unhealthy|dead|restarting|overdue|scheduler inactive)|last unhealthy/.test(t)
+    el(p,'div',(failure?'Problem · ':t.startsWith('Source')?'':'Review · ')+t,(failure?'bad':'warn')+' note')
+  }
 }
 function host(p){
   const h=data.host[0],s=data.history.at(-1),g=box(p,'grid')
@@ -107,39 +115,35 @@ function host(p){
   for(const r of data.checks.filter(r=>r.kind==='pressure'&&r.sample==='some'))
     line(p,r.name.toUpperCase()+' pressure · 60s',pct(r.avg60))
 }
+let metric='CPU',duration='15 min',charts=[]
 function chart(p){
-  if(data.history.length<3)el(p,'p','Short capture · '+data.history.length+' points. Longer history requires repeated sampling.','muted')
   const metrics={'CPU':'cpu','Memory':'memory','CPU pressure':'cpu_psi','I/O pressure':'io_psi','Memory pressure':'memory_psi'}
-  const bar=box(p,'stack'),key=select(bar,'Metric',Object.keys(metrics),draw),span=select(bar,'Window',['60 min','15 min','5 min'],draw)
-  const chart=box(p),caption=el(p,'small')
+  const bar=box(p,'stack'),key=select(bar,'Metric',Object.keys(metrics),draw),span=select(bar,'Window',['360 min','60 min','15 min','5 min'],draw)
+  key.value=metric;span.value=duration
+  const area=box(p,'plot'),caption=el(p,'small')
+  let plot
   function draw(){
-    const end=data.history.at(-1)?.at,start=end-parseInt(span.value)*60
-    const points=data.history.filter(s=>s.at>=start),field=metrics[key.value]
-    chart.replaceChildren()
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-    svg.setAttribute('viewBox','0 0 540 175');svg.style.width='100%';chart.append(svg)
-    const max=field.includes('psi')?Math.max(1,...points.map(s=>s[field]??0)):100
-    function path(d,color,w){
-      const n=document.createElementNS(svg.namespaceURI,'path')
-      for(const [k,v] of Object.entries({d,fill:'none',stroke:color,'stroke-width':w}))n.setAttribute(k,v)
-      svg.append(n)
+    metric=key.value;duration=span.value
+    const end=data.history.at(-1)?.at,start=end-parseInt(duration)*60,field=metrics[metric]
+    const rows=data.history.filter(s=>s.at>=start),values=rows.map(s=>s[field]).filter(Number.isFinite)
+    plot?.destroy();charts=charts.filter(c=>c!==plot);area.replaceChildren()
+    area.hidden=values.length<2
+    caption.textContent=values.length+' readings · '+(values.length?'latest '+pct(rows.at(-1)[field]):'No values for this metric')
+    if(area.hidden){caption.textContent+=' · Waiting for more samples';return}
+    const clock=x=>new Date(x*1000).toISOString().slice(11,19)
+    caption.textContent+=' · low '+pct(Math.min(...values))+' · mean '+pct((values.reduce((a,b)=>a+b)/values.length).toFixed(1))+' · high '+pct(Math.max(...values))+' · UTC'
+    const points=[]
+    for(const s of rows){
+      const last=points.at(-1)
+      if(last&&s.at-last.x>(data.live?35:120))points.push({x:last.x+1,y:null})
+      points.push({x:s.at,y:s[field]??null})
     }
-    for(let i=0;i<5;i++)path('M0 '+(6+i*40)+'h540','#304153',1)
-    let d='',prev=null
-    for(const s of points){
-      if(s[field]==null){prev=null;continue}
-      d+=(prev&&s.at-prev<=120?'L':'M')+540*(s.at-start)/(end-start)+' '+(166-160*s[field]/max)
-      prev=s.at
-    }
-    path(d,'#74e0bd',3)
-    for(const s of points)if(s[field]!=null&&points.length<10){
-      const x=540*(s.at-start)/(end-start),y=166-160*s[field]/max
-      path('M'+(x-4)+' '+y+'h8','#74e0bd',6)
-    }
-    const show=s=>caption.textContent=new Date(s.at*1000).toISOString().slice(11,16)+' UTC · '+pct(s[field])+'   /   scale 0–'+max+'%'
-    if(points.length)show(points.at(-1))
-    svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),at=start+(end-start)*(e.clientX-r.left)/r.width
-      if(points.length)show(points.reduce((a,b)=>Math.abs(a.at-at)<Math.abs(b.at-at)?a:b))}
+    plot=new Chart(el(area,'canvas'),{type:'line',data:{datasets:[{label:metric+' %',data:points,borderColor:'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0}]},
+      options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'nearest',axis:'x'},
+        plugins:{legend:{display:false},tooltip:{callbacks:{title:items=>clock(items[0].parsed.x)+' UTC'}}},
+        scales:{x:{type:'linear',min:rows[0].at,max:end,ticks:{callback:clock,maxTicksLimit:6,color:'#aabfd1'}},
+          y:{min:0,max:field.includes('psi')?Math.max(1,...values):100,ticks:{color:'#aabfd1',callback:x=>x+'%'},grid:{color:'#304153'}}}}})
+    charts.push(plot)
   }
   draw()
 }
@@ -183,7 +187,7 @@ function endpoints(p){
 }
 function inventory(p){
   const b=box(p,'stack'),q=el(b,'input');q.placeholder='Filter by name or project'
-  const s=select(b,'Kind',['All','Containers','Units'],draw),list=box(p)
+  const s=select(b,'Kind',['All','Containers','Units'],draw),list=box(p,'bounded')
   q.oninput=draw
   function draw(){
     list.replaceChildren()
@@ -200,12 +204,28 @@ function mounts(p){
   el(p,'p','Capacity is sampled on local root only.','muted')
   for(const disk of data.devices||[])line(p,disk.name+' · '+disk.type,(disk.bytes/2**30).toFixed(2)+' GiB')
   if(!data.devices?.length)line(p,'Block devices',absence('devices'))
-  for(const m of data.mounts)if(m.present===false)line(p,m.namespace+' · '+m.target,'Not observed','warn')
-  else detail(p,m.namespace+'  ·  '+m.target+'  /  '+m.type+'  /  '+(m.readonly?'ro':'rw'),m)
+  const groups=new Map()
+  for(const m of data.mounts){
+    if(!groups.has(m.namespace))groups.set(m.namespace,[])
+    groups.get(m.namespace).push(m)
+  }
+  for(const [name,rows] of groups){
+    const section=el(p,'details')
+    section.open=name==='host'||rows.some(m=>m.present===false)
+    el(section,'summary',name+' · '+rows.length+' entries')
+    for(const m of rows)if(m.present===false)line(section,m.namespace+' · '+m.target,'Not observed','warn')
+  else detail(section,m.target+'  /  '+m.type+'  /  '+(m.readonly?'ro':'rw'),m)
+  }
   el(p,'p','Shared views','over')
   for(const e of data.relationships.filter(e=>e.via))line(p,e.via+' → '+e.subject,e.view+' · inferred')
 }
 function monitoring(p){
+  const fleet=containersOf(data),grid=box(p,'grid')
+  stat(grid,'Containers',fleet.length)
+  stat(grid,'Healthy',fleet.filter(x=>x.assessment==='healthy').length)
+  stat(grid,'Running unchecked',fleet.filter(x=>x.assessment==='running_unchecked').length)
+  stat(grid,'Failed units',data.checks.filter(x=>x.kind==='unit'&&x.assessment==='failed').length)
+  el(p,'div','Monitor state at observation','over')
   if(!data.monitors.length)el(p,'p','No monitor evidence · '+data.coverage.monitors.status,'warn')
   for(const m of data.monitors){
     line(p,m.name,m.freshness+' · '+m.age_s+'s',tone(m.freshness))
@@ -213,10 +233,28 @@ function monitoring(p){
     const g=box(p,'grid')
     for(const k of ['observed','stable','unknown'])stat(g,k,m[k+'_count']??'—')
   }
+  const timers=data.jobs||data.checks.filter(c=>c.name?.endsWith('.timer')).map(c=>({name:c.name,schedule:c.assessment,last:c.last_trigger,next:c.next_trigger,results:{}}))
+  el(p,'div','Native schedules · '+timers.length,'over')
+  if(data.inventory_at)el(p,'small','Schedule sample · '+new Date(data.inventory_at*1000).toLocaleString())
+  const rest=el(p,'details')
+  el(rest,'summary','Other loaded timers · '+timers.filter(j=>!j.watched).length)
+  for(const job of timers){
+    const row=el(job.watched?p:rest,'details');row.open=!!job.watched
+    el(row,'summary',job.name+' · '+(job.issue||job.schedule),job.issue?'warn':'')
+    line(row,'Scheduler',job.schedule||'Unknown')
+    line(row,'Last trigger',job.last||'Unknown')
+    line(row,'Next calendar trigger',job.next||'Not reported')
+    for(const [service,result] of Object.entries(job.results))line(row,service+' · recorded result',result)
+    if(!Object.keys(job.results).length)el(row,'small','No linked job evidence')
+  }
+  p.append(rest)
+  el(p,'p','A successful job result does not verify backup contents or restore capability.','muted')
   el(p,'small','Last recorded results only. Native monitoring owns notifications.')
 }
 function coverage(p){
   const all=containersOf(data),links=imported?data.sources?.services||[]:config
+  const proxy=data.sources?.proxy
+  if(proxy)detail(p,'Declared proxy routes · '+proxy.routes.length+' · '+proxy.status,{limitations:proxy.limitations,issues:proxy.issues,...Object.fromEntries(proxy.routes.map((r,i)=>[i,r.url+' → '+r.upstream]))})
   const mapped=new Set(links.map(entry=>entry[imported?3:4]))
   const unmapped=all.filter(c=>!mapped.has(c.name)).map(c=>c.name)
   const unmatched=[...mapped].filter(name=>!all.some(c=>c.name===name))
@@ -245,7 +283,7 @@ function topology(p){
   const focus=select(bar,'Focus',['All nodes','Upstream','Downstream','Both directions'],highlight)
   focus.selectedIndex=3
   const grouping=select(bar,'Group containers',['Containers','Compose projects'],draw)
-  const layer=select(bar,'Topology view',['Storage','Network membership','Published ports','All binds','Native units'],draw)
+  const layer=select(bar,'Topology view',['Storage','Network membership','Published ports','All binds','Native units','Proxy routes'],draw)
   const unit=select(bar,'Native unit',Array.from(new Set(data.checks.filter(r=>r.kind==='unit').map(c=>c.name).concat((data.connections||[]).filter(r=>r.unit).map(r=>r.unit)))).sort(),draw)
   const pick=select(bar,'Select node',['Select a node…'],()=>{node=cy.getElementById(pick.value);if(!node.length)node=null;highlight()})
   const palette=getComputedStyle(p),color=k=>palette.getPropertyValue('--map-'+k).trim()
@@ -344,6 +382,8 @@ function topology(p){
         edge(...pair,'Native',row)
       }
     }
+    if(view===5)for(const r of data.sources?.proxy?.routes||[])
+      edge(id(data.docker.some(c=>c.name===r.upstream)?'container':'upstream',r.upstream),id('url',r.url),'Declared',{...r,relation:'Configured proxy',subject:r.host})
     if(view===0)for(const r of data.relationships){
       const kind=({observed_mount:'Observed',declared_bind:'Declared',inferred_via_shared_view:'Inferred'})[r.relation]||
         (/^(required|wanted|bound|ordering)_(path|mount)$/.test(r.relation)?'Native':null)
@@ -443,10 +483,16 @@ function news(p,priv){
     ['Designing tools that last','Inside a compressed filesystem','How a kernel schedules work','Preserving the early web']
   const rows=imported?data.sources[priv?'tracker':'news']:feed('<rss><channel>'+titles.map(t=>'<item><title>'+t+'</title></item>').join('')+'</channel></rss>',priv)
   if(!rows.length)el(p,'p','No headlines')
+  const more=el(p,'details')
+  el(more,'summary','Show '+Math.max(0,rows.length-5)+' more')
   rows.forEach((r,i)=>{
-    const row=line(p,r.title+(mode==='Long data'?long:''),'0'+(i+1))
-    if(r.url&&/^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/.test(r.url)){const a=el(row,'a','Discussion');a.href=r.url;a.rel='noreferrer';a.target='_blank'}
+    const row=box(i<5?p:more,'headline'),article=!priv&&/^https?:\/\//.test(r.article||'')
+    const title=el(row,article?'a':'b',r.title+(mode==='Long data'?long:''))
+    if(article){title.href=r.article;title.rel='noopener noreferrer';title.target='_blank'}
+    const meta=el(row,'small',[r.published?Math.max(0,Math.floor(((data.generated||data.at)-r.published)/3600))+'h ago':'',r.domain].filter(Boolean).join(' · '))
+    if(!priv&&r.url&&/^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/.test(r.url)){const a=el(meta,'a',' Discussion');a.href=r.url;a.rel='noreferrer';a.target='_blank'}
   })
+  if(rows.length>5)p.append(more);else more.remove()
   el(p,'small',priv?'Private feed · titles only':imported?'Hacker News · captured':'Sample headlines · offline')
 }
 function work(p){
@@ -499,7 +545,7 @@ function taskPanel(p){
 }
 const groups={
   Infrastructure:{Overview:overview,'Host & capacity':host,History:chart,Inventory:inventory,Network:endpoints,Mounts:mounts,Monitoring:monitoring,
-    Attention:p=>{const a=alerts(data);if(!a.length)el(p,'p','No reported issues in this sample.','accent');a.forEach(t=>el(p,'p',t,'warn note'))},
+    Attention:p=>{const a=alerts(data);if(!a.length)el(p,'p','No reported issues in this sample.','accent');displayIssues(p,a)},
     Coverage:coverage,Topology:topology},
   Services:{Launcher:services,Transmission:transferPanel},
   Feeds:{TorrentLeech:p=>news(p,true),'Hacker News':p=>news(p,false)},
@@ -532,9 +578,15 @@ function activate(d){
     $('#scenario').value=age<0||age>180?'Stale':'Normal';$('#scenario').disabled=true
     $('header .tag').textContent='Local snapshot · '+d.environment
     $('header span:last-child').textContent=new Date(d.at*1000).toISOString()
+    if(d.live){
+      $('header .tag').textContent='Live lab · SSH'
+      $('footer').textContent='Host every 15s · monitors every minute · inventory every 5 min. Interactive panels hold their view until Refresh.'
+    }
     render()
 }
 function render(){
+  if(location.protocol==='http:'&&!imported&&$('#reset').hidden)return
+  charts.forEach(c=>c.destroy());charts=[]
   graphs.forEach(g=>g.destroy());graphs=[]
   mode=$('#scenario').value;data=model()
   const stage=$('#stage');stage.style.width=$('#size').value;stage.replaceChildren()
@@ -577,7 +629,32 @@ $('#reset').onclick=()=>{
   $('header .tag').textContent='●  Synthetic data';$('header span:last-child').textContent='ATLAS / 11:00 UTC'
   $('footer').textContent=originalFooter
   reset();for(const id of ['scenario','size','pair'])$('#'+id).selectedIndex=0;render()}
-if(captured){
+if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location.pathname)){
+  $('#reset').hidden=true
+  $('#sample').closest('details').hidden=true
+  $('#scenario').disabled=true
+  $('header .tag').textContent='Connecting…'
+  let latest
+  const refresh=button($('.tools'),'Refresh',()=>{if(latest)activate(latest)},'active')
+  refresh.disabled=true
+  async function poll(){
+    try{
+      const response=await fetch('state',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+      if(!response.ok)throw Error()
+      latest=await response.json()
+      if(!latest.live||Date.now()/1000-latest.generated>90)throw Error()
+      refresh.disabled=false
+      if(!imported||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
+        !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
+      else $('header .tag').textContent='View held · Refresh for latest'
+    }catch{
+      refresh.disabled=true
+      $('header .tag').textContent='Disconnected · current state unknown'
+      if(imported){$('#scenario').value='Stale';render()}
+    }finally{setTimeout(poll,15000)}
+  }
+  poll()
+}else if(captured){
   button($('.tools'),'Server snapshot',()=>activate(captured),'active')
   activate(captured)
 }else render()

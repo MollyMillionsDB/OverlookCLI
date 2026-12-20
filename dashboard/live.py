@@ -1,0 +1,265 @@
+"""Temporary review server. No user-controlled paths, commands or collector requests."""
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import sqlite3
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlsplit
+
+from overlook.collectors.checks import pressure
+from overlook.core import Failure
+from overlook.routes import inventory
+from .build import build
+from .git_source import sync
+from .providers import rpc, headlines
+from .review import bounded, services
+from .sample import project, counters, record, FIELDS
+
+
+GROUPS = {
+    "host": (60, ["host"]),
+    "monitor": (150, ["monitors"]),
+    "inventory": (660, ["docker", "checks", "relationships", "connections"]),
+    "mounts": (660, ["mounts"]),
+    "usage": (100, ["usage"]),
+    "network": (660, ["interfaces", "listeners", "devices"]),
+    "audit": (1900, ["audit"]),
+}
+
+
+def launcher(config, routes, docker):
+    manual = services(config.get("services", []))
+    suffix = config.get("dns_suffix", "").lower()
+    seen = {urlsplit(row[2]).hostname for row in manual}
+    names = {row["name"] for row in docker}
+    by_host = {}
+    for r in routes:
+        if (suffix and r["host"].endswith("."+suffix) and r["host"] not in seen
+                and r["url"].startswith("https://")):
+            by_host.setdefault(r["host"], set()).add((r["url"], r["upstream"]))
+    for host, matches in sorted(by_host.items()):
+        if len(matches) == 1:
+            url, upstream = next(iter(matches))
+            if upstream in names:
+                manual.append([host, "Proxy routes · unverified", url, upstream, 2])
+    return manual
+
+
+def jobs(data, now):
+    units = {c["name"]: c for c in data["checks"] if c.get("kind") == "unit"}
+    watched = data["expected"]
+    rows = []
+    for name in sorted(set(watched) | {k for k in units if k.endswith(".timer")},
+                       key=lambda k: (k not in watched, k)):
+        timer = units.get(name, {})
+        linked = [c["resource"] for c in data["connections"]
+                  if c.get("unit") == name and c["kind"] == "Triggers"]
+        results = {k: units.get(k, {}).get("last_result", "unknown") for k in linked}
+        issue = None
+        age = None
+        stamp = timer.get("last_trigger", "")
+        try:
+            age = int(now-time.mktime(time.strptime(stamp, "%a %Y-%m-%d %H:%M:%S %Z")))
+        except (ValueError, OverflowError):
+            pass
+        if data["coverage"]["checks"]["status"] == "stale":
+            issue = "evidence stale"
+        elif not timer:
+            issue = "not observed"
+        elif timer["assessment"] == "failed" or any(
+                v not in ("unknown", "success") for v in results.values()):
+            issue = "failed"
+        elif name in watched:
+            if timer["assessment"] not in ("waiting", "active"):
+                issue = "scheduler "+timer["assessment"]
+            elif age is None or age < 0:
+                issue = "trigger age unknown"
+            elif age > watched[name]+max(0, now-data["inventory_at"]):
+                issue = "overdue at observation"
+            elif not results or "unknown" in results.values():
+                issue = "job result unknown"
+        rows.append(dict(name=name, watched=name in watched, issue=issue, results=results,
+                         schedule=timer.get("assessment"), last=stamp, next=timer.get("next_trigger")))
+    return rows
+
+
+class State:
+    def __init__(self, config, db):
+        self.config, self.db = config, db
+        self.data = {k: [] for k in FIELDS}
+        self.data.update(coverage={k: dict(status="missing", reasons=[]) for k in FIELDS},
+                         scope=dict(mounts={}, inventory={}), sources={}, source_errors={},
+                         last_read={}, history=[], environment="live", live=True,
+                         expected=config.get("timers", {}))
+        self.due = {}
+
+    def ingest(self, name, report):
+        data = self.data
+        _, keys = GROUPS[name]
+        if report is None:
+            for k in keys:
+                data["coverage"][k] = dict(status="unavailable", reasons=["capture failed"])
+                data[k] = []
+            return
+        obs = project(report)
+        for k in keys:
+            data[k] = obs[k]
+            data["coverage"][k] = dict(obs["coverage"][k], at=obs["at"])
+        if name in ("inventory", "mounts"):
+            data["scope"][name] = report.get("scope", {})
+        if name == "inventory":
+            data["inventory_at"] = obs["at"]
+        if name == "host":
+            if abs(time.time()-obs["at"]) > 8:
+                return
+            for resource in ("cpu", "io", "memory"):
+                try:
+                    obs["checks"].extend(pressure(resource))
+                except (ValueError, OSError, Failure, RuntimeError):
+                    pass
+            data["history"] = record(self.db, "live", obs, counters())["history"]
+            data.update(at=obs["at"], version=report["cli_version"])
+
+    def refresh(self):
+        c, data = self.config, self.data
+        src, err = data["sources"], data["source_errors"]
+        def source(key, interval, timeout, fn):
+            if time.monotonic() < self.due.get(key, 0):
+                return
+            err.pop(key, None)
+            src[key] = bounded(fn, timeout, err, key)
+            if src[key] is not None:
+                data["last_read"][key] = int(time.time())
+            elif key == "kb" and err.get(key) == "invalid source configuration":
+                err[key] = "Git unavailable · check repository, read key and SSH connectivity"
+            elif key != "kb":
+                err[key] = "read failed"
+            self.due[key] = time.monotonic() + interval
+
+        if c.get("repository"):
+            source("kb", 300, 75, lambda: sync(Path.cwd()/"mirror", c))
+            if c.get("task_document"):
+                doc = (src.get("kb") or {}).get("docs", {}).get(c["task_document"])
+                src["tasks"] = None if doc is None else "\n".join(
+                    s for s in doc.splitlines() if s.startswith(("- [ ] ", "- [x] ", "- [X] ")))
+        if c.get("nginx"):
+            source("proxy", 300, 8, lambda: inventory(c["nginx"]))
+        if c.get("rpc"):
+            source("rpc", 30, 10, lambda: rpc(c["rpc"], c.get("auth")))
+        if c.get("news"):
+            source("news", 900, 10, lambda: headlines("https://news.ycombinator.com/rss"))
+        if c.get("tracker"):
+            source("tracker", 900, 10, lambda: headlines(c["tracker"], True))
+
+    def export(self, now):
+        data = self.data
+        if not data.get("history") or not data.get("inventory_at"):
+            return None
+        for ttl, keys in GROUPS.values():
+            for key in keys:
+                status = data["coverage"][key]
+                if status.get("at") and now-status["at"] > ttl:
+                    status["status"] = "stale"
+        routes = (data["sources"].get("proxy") or {}).get("routes", [])
+        data["sources"]["services"] = launcher(self.config, routes, data["docker"])
+        data["jobs"] = jobs(data, now)
+        data["generated"] = now
+        return json.dumps(data, allow_nan=False).encode()
+
+
+def handler(token, page, cache):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            if self.headers.get("Host") not in ("127.0.0.1:8765", "localhost:8765"):
+                return self.send_error(403)
+            if self.path == "/"+token+"/":
+                body, mime = page, "text/html"
+            elif self.path == "/"+token+"/state":
+                body, mime = cache[0], "application/json"
+            else:
+                return self.send_error(404)
+            if not body:
+                return self.send_error(503)
+            self.send_response(200)
+            self.send_header("Content-Type", mime+"; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(body)
+    return Handler
+
+
+class Server(HTTPServer):
+    def get_request(self):
+        conn, address = super().get_request()
+        conn.settimeout(4)
+        return conn, address
+
+    def handle_error(self, *_):
+        pass
+
+
+def pump(events):
+    try:
+        for raw in sys.stdin.buffer:
+            if len(raw) > 2097152:
+                break
+            events.put(json.loads(raw))
+    finally:
+        events.put(None)
+
+
+def main():
+    if os.geteuid() == 0 or Path.cwd().stat().st_mode & 0o077:
+        raise ValueError()
+    token = sys.argv[1]
+    if not re.fullmatch("[a-f0-9]{32}", token):
+        raise ValueError()
+    config = json.loads(sys.argv[2])
+    extra = Path.home()/".config/overlook/review.json"
+    if extra.exists():
+        info = extra.stat()
+        if (extra.is_symlink() or not extra.is_file() or info.st_uid != os.getuid()
+                or info.st_mode & 0o077 or info.st_size > 65536):
+            raise ValueError()
+        config.update(json.loads(extra.read_text()))
+    cache, events = [None], queue.Queue(maxsize=32)
+    html = build().replace("connect-src 'none'", "connect-src 'self'").encode()
+    with Server(("127.0.0.1", 8765), handler(token, html, cache)) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=pump, args=(events,), daemon=True).start()
+        state = State(config, sqlite3.connect("history.sqlite"))
+        ready = False
+        while True:
+            item = events.get()
+            if item is None:
+                return
+            state.ingest(*item)
+            cache[0] = state.export(int(time.time()))
+            if cache[0] and events.empty():
+                state.refresh()
+                cache[0] = state.export(int(time.time()))
+                if not ready:
+                    print("Review ready. Source status:", {k: v is not None for k, v in
+                          state.data["sources"].items()}, flush=True)
+                    ready = True
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        sys.exit("Lab stopped. Check input, assets, access and loopback port.")

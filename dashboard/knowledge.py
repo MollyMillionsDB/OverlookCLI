@@ -41,11 +41,11 @@ def metadata(text):
     raise ValueError()
 
 
-def knowledge(root, areas, sections):
+def knowledge(root, areas, sections, reader=read_note):
     root = Path(root)
     if not root.is_absolute() or root.is_symlink():
         raise ValueError()
-    index = read_note(root, "INDEX.md", 262144)
+    index = reader(root, "INDEX.md", 262144)
     if len(index.encode()) >= 262144:
         raise ValueError()
     homes, items, docs = set(), [], {}
@@ -70,7 +70,7 @@ def knowledge(root, areas, sections):
             skipped += 1
             break
         try:
-            text = read_note(root, rel, 8192)
+            text = reader(root, rel, 8192)
             fields = metadata(text)
             if fields.get("visibility", "normal" if subject else "") != "normal":
                 continue

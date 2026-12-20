@@ -1,6 +1,6 @@
 # Dashboard component review
 
-The development lab is a standalone offline HTML file. Download the Overlook-Lab
+The default development lab is a standalone offline HTML file. Download the Overlook-Lab
 artifact from the isolated tests run, unzip it and open Overlook-Lab.html in a
 modern browser. No server, npm runtime, login or CLI installation required.
 Start with Topology, select the shared view, switch evidence and try upstream
@@ -12,7 +12,7 @@ data. Add and complete a task alongside Documents. Reset discards sandbox edits.
 The CLI stays independent. This directory is excluded from installation.
 The browser consumes allowlisted observations and prepared source data only.
 It has no service credentials, command execution, scheduler, Docker socket,
-operational controls or notification delivery. Bootstrap 5.3.3 and Cytoscape.js
+operational controls or notification delivery. Bootstrap 5.3.3, Chart.js 4.4.1 and Cytoscape.js
 3.30.3 are embedded at build time with SHA-256 verification. Rebuild from
 the repository root using the lab job in .github/workflows/test.yml. Keep
 the two downloaded dependencies and generated HTML outside commits.
@@ -193,3 +193,55 @@ service, a stopped worker, a timer and a failed source. Compare equal-count
 but different identity sets. Test withheld private notes and unavailable
 providers. Keep Feeds separate from Services and Work separate from Documents.
 The independent checks compare immediate enumerations, not historical drift.
+
+## Temporary live lab (9J)
+
+Use a trusted, clean checkout and installed rc6 on Linux. From its root, with
+SSH forwarding local 127.0.0.1:8765 to remote 127.0.0.1:8765, run:
+
+```bash
+token=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+printf 'http://127.0.0.1:8765/%s/\n' "$token"
+bash dashboard/live.sh "$token" e30= example L21udC9leGFtcGxl
+```
+
+Here e30= encodes an empty JSON object, example is an existing private profile
+and the final argument is base64 for newline-separated absolute paths.
+Keep credentials out of arguments. Use an optional owner-only mode 0600
+~/.config/overlook/review.json for overrides (including sensitive sources).
+Only run this on a trusted host. The fixed standalone producer runs under
+sudo, invokes the installed CLI, and sends observations over a one-way pipe.
+The web process runs without sudo. It serves only a token-scoped page and
+state on loopback. Treat the URL as private. No requests trigger discovery.
+Use Ctrl+C to stop. The producer exits after at most 72 hours. Normal exit
+removes its mode 0700 temporary directory. After abrupt termination check
+/tmp/overlook.* for private remnants. No system service or proxy changes.
+
+Host samples every 15 seconds accumulate up to 1440 points (about six hours)
+in session-local SQLite. Gaps remain visible. Usage refreshes every 30s,
+monitor state every minute, structural inventory every five minutes and
+audit every 15 minutes. These observations are asynchronous. Refresh held
+panels explicitly. External fetches may delay updates. Optional inputs:
+
+- repository (owner/name), areas, sections and task_document select Git
+  metadata and Markdown. Use a dedicated read-only GitHub deploy key at
+  ~/.ssh/overlook_lab_readonly. The client obtains GitHub SSH host keys
+  via HTTPS metadata and fails closed. A temporary depth-one bare repository
+  includes **all files at the current revision**. No working tree, publication,
+  scripts from the KB, write-back, or fallback to another mirror. Browser
+  edits remain disposable. Only configure sections safe to display.
+- nginx is an absolute trusted directory of readable .conf files. dns_suffix
+  limits automatic shortcuts. Only literal HTTPS root routes with one
+  unambiguous backend matching a container name qualify. Configured services
+  take precedence. Check Coverage and Topology → Proxy routes for other
+  declarations. Includes, variables and alternate paths can be missed.
+  No claim of activation, browser reachability or application health.
+  From the checkout, python3 -m overlook.routes /path/to/conf.d prints
+  the filtered declarations without a dashboard.
+- timers maps watched timer names to maximum trigger ages in seconds.
+  Inspect other loaded timers independently. Trigger age is evaluated at
+  inventory time using the server timezone. Missing evidence stays unknown.
+  Existing native jobs and notifications retain ownership of execution.
+
+Chart.js is downloaded from cdnjs/cdnjs with a pinned digest, as are the
+other two assets from their upstream repositories. See capture.sh for URLs.

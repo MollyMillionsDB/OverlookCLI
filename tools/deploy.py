@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("__init__", "__main__", "core", "api", "render", "collectors/__init__",
+FILES = ("__init__", "__main__", "core", "routes", "api", "render", "collectors/__init__",
          "collectors/containers", "collectors/mounts", "collectors/native", "collectors/monitors",
          "collectors/relationships", "collectors/checks", "collectors/infrastructure")
 LAUNCH = """#!{python} -IB

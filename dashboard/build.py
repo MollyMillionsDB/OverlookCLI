@@ -87,7 +87,8 @@ def build(review=None):
     def read(name):
         return (ROOT / name).read_text(encoding="utf-8")
     html = read("lab.html").replace("/*style*/", css.split("/*# sourceMappingURL")[0]+read("lab.css"))
-    code = cy + "\nconst fixture=" + json.dumps(fixture()).replace("<", "\\u003c") + ";\n"
+    chart = asset("chart.umd.js", "74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3")
+    code = chart.split("//# sourceMappingURL")[0] + "\n;" + cy + "\nconst fixture=" + json.dumps(fixture()).replace("<", "\\u003c") + ";\n"
     code += "const captured=" + json.dumps(review, allow_nan=False).replace("<", "\\u003c") + ";\n"
     return html.replace("/*code*/", code+read("sources.js")+read("lab.js"))
 

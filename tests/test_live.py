@@ -1,0 +1,101 @@
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+from http.client import HTTPConnection
+from threading import Thread
+
+from dashboard.git_source import from_commit
+from dashboard.live import jobs, launcher, Server, handler, State
+from dashboard.observe import schedule
+from overlook.routes import parse, inventory
+
+
+class Live(unittest.TestCase):
+    def test_routes(self):
+        conf = """server { listen 443 ssl; server_name app.lab.invalid;
+            location / {proxy_pass http://app:8080; proxy_set_header Authorization CANARY;} }"""
+        rows = parse(conf)
+        self.assertNotIn("CANARY", json.dumps(rows))
+        self.assertFalse(parse(conf.replace("app:8080", "user:CANARY@app")))
+        cfg = {"dns_suffix": "lab.invalid"}
+        apps = [{"name": "app"}]
+        self.assertEqual(launcher(cfg, rows, apps)[0][2], "https://app.lab.invalid")
+        self.assertFalse(launcher(cfg, rows+[dict(rows[0], upstream="other")], apps))
+        self.assertFalse(launcher({}, rows, apps))
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "example.conf").write_text(conf)
+            self.assertEqual(inventory(tmp)["routes"], rows)
+
+    def test_schedules(self):
+        timer = dict(kind="unit", name="x.timer", assessment="waiting",
+                     last_trigger=time.strftime("%a %Y-%m-%d %H:%M:%S %Z", time.localtime()))
+        job = dict(kind="unit", name="x.service", last_result="exit-code")
+        now = int(time.time())
+        data = dict(checks=[timer, job], connections=[dict(kind="Triggers", unit="x.timer",
+                    resource="x.service")], expected={"x.timer": 120}, inventory_at=now,
+                    coverage={"checks": {"status": "ok"}})
+        self.assertEqual(jobs(data, now)[0]["issue"], "failed")
+        job["last_result"] = "success"
+        timer["last_trigger"] = ""
+        self.assertEqual(jobs(data, now)[0]["issue"], "trigger age unknown")
+        if os.name == "posix":
+            timer["last_trigger"] = time.strftime("%a %Y-%m-%d %H:%M:%S %Z", time.localtime(now-180))
+            self.assertIn("overdue", jobs(data, now)[0]["issue"])
+        data["checks"] = []
+        self.assertEqual(jobs(data, now)[0]["issue"], "not observed")
+
+    @unittest.skipUnless(os.name == "posix", "Linux Git environment")
+    def test_bare(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git", "-C", tmp, *args]).decode().strip()
+            git("init", "-q")
+            folder = repo/"10-19 Example"
+            folder.mkdir()
+            (folder/"home.md").write_text("---\nvisibility: normal\n---")
+            (folder/"10.02 Secret.md").write_text("---\nvisibility: private\n---")
+            (folder/"10.01 Tasks.md").write_text("## Checklist\n- [ ] sample\n## End\nCANARY")
+            (repo/"INDEX.md").write_text("".join("[x](10-19%20Example/"+n+".md)\n"
+                for n in ["home", "10.02%20Secret", "10.01%20Tasks"]))
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=t@example.invalid", "commit", "-qm", "test")
+            doc = from_commit(repo, git("rev-parse", "HEAD"), dict(areas=["10-19"], sections={"10.01":"Checklist"}))
+            self.assertEqual(doc["docs"], {"10.01 Tasks": "## Checklist\n- [ ] sample"})
+            self.assertNotIn("Secret", json.dumps(doc))
+
+    def test_http(self):
+        with Server(("127.0.0.1", 0), handler("abc", b"page", [b"{}"])) as srv:
+            for path, host, code in [("/abc/state", "localhost:8765", 200),
+                                      ("/abc/", "example.invalid", 403),
+                                      ("/any", "localhost:8765", 404)]:
+                t = Thread(target=srv.handle_request)
+                t.start()
+                c = HTTPConnection(*srv.server_address, timeout=3)
+                c.request("GET", path, headers={"Host": host})
+                response = c.getresponse()
+                self.assertEqual(response.status, code)
+                response.read()
+                c.close()
+                t.join()
+
+    def test_stream(self):
+        import datetime
+        ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        report = dict(schema_version=1, cli_version="test", observed_at=ts, results={})
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        state = State({}, db)
+        for key in schedule("test", ["/example"]):
+            state.ingest(key, report)
+        self.assertTrue(json.loads(state.export(int(time.time())))["live"])
+        state.ingest("monitor", None)
+        self.assertEqual(state.data["coverage"]["monitors"]["status"], "unavailable")
+        with self.assertRaises(ValueError):
+            schedule("--help", ["/"])

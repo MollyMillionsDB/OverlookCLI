@@ -74,6 +74,12 @@ jobs:
           assert any(r.get("container") == "loom" for r in sample["connections"])
           assert any(r.get("name") == "example-app" for r in sample["docker"])
           PY
+          timeout -k 8s 55s bash dashboard/live.sh "$capture_id" e30= example L21udC9leGFtcGxl > /tmp/lab-log &
+          lab=$!
+          curl -fsS --retry 20 --retry-delay 2 --retry-all-errors --max-time 3 "http://127.0.0.1:8765/$capture_id/state" -o /tmp/state.json
+          python -c 'import json; d=json.load(open("/tmp/state.json")); assert d["live"] and d["host"] and d["docker"] and d["history"]'
+          kill -TERM "$lab" || true
+          wait "$lab" || true
           sudo chmod 666 /var/lib/overlook-fs-monitor/status.json
           test "$(sudo /usr/local/bin/overlook -wj | python -c 'import json,sys; print(json.load(sys.stdin)["results"]["monitors"]["status"])')" = denied
           sudo rm /var/lib/overlook-fs-monitor/status.json
@@ -114,6 +120,8 @@ jobs:
       - run: |
           curl -fsS --retry 3 https://raw.githubusercontent.com/twbs/bootstrap/v5.3.3/dist/css/bootstrap.min.css -o bootstrap.min.css
           curl -fsS --retry 3 https://raw.githubusercontent.com/cytoscape/cytoscape.js/v3.30.3/dist/cytoscape.min.js -o cytoscape.min.js
+          curl -q -fsS --max-time 30 --retry 2 https://raw.githubusercontent.com/cdnjs/cdnjs/master/ajax/libs/Chart.js/4.4.1/chart.umd.js -o chart.umd.js
+          bash -n dashboard/live.sh
           python -m dashboard.build
           python -m overlook -Hj | python -m dashboard.sample :memory: demo --same-host | python -c 'import json,sys; d=json.load(sys.stdin); assert d["host"] and d["history"][0]["total"]'
       - run: |
