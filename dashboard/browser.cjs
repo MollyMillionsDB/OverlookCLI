@@ -1,0 +1,70 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+;(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.LAB_BROWSER,headless:true})
+  try {
+    const page=await browser.newPage({viewport:{width:1360,height:940}})
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Unexpected request')})
+    await page.goto(pathToFileURL('Overlook-Lab.html').href)
+    const result=await page.evaluate(()=>{
+      const bad=[]
+      for(const size of ['360px','100%']){
+        $('#size').value=size
+        for(const state of $('#scenario').options){
+          $('#scenario').value=state.value
+          for(const name of Object.keys(panels)){
+            current=name;render()
+            const card=$('article')
+            if(card.scrollWidth>card.clientWidth+1)bad.push([name,size,mode])
+          }
+        }
+      }
+      $('#reset').click()
+      current='Topology';render()
+      const g=graphs[0]
+      g.nodes().first().emit('tap')
+      if(!g.nodes('.chosen').length)throw Error('node selection')
+      g.edges().first().emit('tap')
+      if(!g.edges('.chosen').length)throw Error('edge selection')
+      const s=$('article select');s.value='Inferred';s.onchange()
+      if(graphs[0].edges().length!==3)throw Error('inference')
+      const md='# Tasks\r\n- [ ] One\r\n'
+      if(edit(md,md,'toggle',1)!=='# Tasks\r\n- [x] One\r\n')throw Error('Markdown')
+      let failures=0
+      for(const fn of [()=>edit('changed',md,'remove',1),()=>edit(md,md,'add','a\nb'),
+        ()=>feed('<!DOCTYPE rss><rss/>',true),()=>transfers({result:'denied'}),
+        ()=>launcher([['a','b','c','javascript:alert(1)']],fixture)]){
+        try{fn()}catch{failures++}
+      }
+      if(failures!==5)throw Error('guardrails')
+      const rss='<rss><channel><item><title>A</title><link>CANARY</link><comments>https://news.ycombinator.com/item?id=23</comments></item></channel></rss>'
+      if(JSON.stringify(feed(rss,true)).includes('CANARY')||feed(rss,true)[0].url||!feed(rss,false)[0].url)throw Error('rss')
+      return bad
+    })
+    assert.deepEqual(result,[])
+    page.setDefaultTimeout(4000)
+    await page.getByRole('button',{name:'Tasks',exact:true}).click()
+    await page.selectOption('#pair','Documents')
+    await page.fill('form input','<img src=x> test')
+    await page.click('form button')
+    assert.equal(await page.locator('img').count(),0)
+    await page.locator('input[type=checkbox]').first().click()
+    await page.getByText('Remove',{exact:true}).first().click()
+    await page.getByText('Confirm',{exact:true}).click()
+    await page.getByRole('button',{name:'Launcher'}).click()
+    await page.fill('article input','reading room')
+    assert.ok(await page.locator('article details').count())
+    await page.setViewportSize({width:375,height:812})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    const json=await page.evaluate(()=>JSON.stringify(fixture))
+    await page.setInputFiles('#sample',{name:'sample.json',mimeType:'application/json',buffer:Buffer.from(json)})
+    await page.waitForSelector('header .tag:has-text("Local snapshot")')
+    assert.ok(await page.isDisabled('#scenario'))
+    await page.click('#reset')
+    assert.deepEqual(errors,[])
+    console.log('16 components × 7 scenarios × 2 widths, graph, editing, search, privacy and mobile passed')
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
