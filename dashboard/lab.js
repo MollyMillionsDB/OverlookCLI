@@ -64,6 +64,7 @@ function model(){
 }
 function alerts(d){
   const list=[]
+  if(mode==='Stale')list.push('Snapshot is stale')
   for(const [name,r] of Object.entries(d.coverage))if(r.status!=='ok')list.push(name+' · '+r.status)
   for(const m of d.monitors){
     if(m.freshness!=='fresh')list.push(m.name+' · '+m.freshness)
@@ -162,6 +163,7 @@ function topology(p){
   const bar=box(p,'stack'),filter=select(bar,'Evidence',['All evidence','Observed','Declared','Inferred','Native'],draw)
   const focus=select(bar,'Focus',['All nodes','Upstream','Downstream','Both directions'],highlight)
   focus.selectedIndex=3
+  const grouping=select(bar,'Group containers',['Containers','Compose projects'],draw)
   const area=box(p,'map'),tools=box(p,'stack'),info=box(p)
   let cy,node
   button(tools,'−',()=>cy.zoom(cy.zoom()/1.25));button(tools,'+',()=>cy.zoom(cy.zoom()*1.25))
@@ -180,6 +182,8 @@ function topology(p){
     }else keep=node.closedNeighborhood().union(node.connectedNodes())
     cy.elements().difference(keep).addClass('dim');node.addClass('chosen')
     el(info,'b',node.data('label')||node.data('kind'))
+    if(node.data('type')==='project')
+      line(info,'Project members',data.docker.filter(d=>d.project===node.data('label')).map(d=>d.name).join(', '))
     const rows=node.isNode()?node.connectedEdges().intersection(keep):node
     rows.forEach(e=>detail(info,e.data('row').relation+' · '+e.data('row').subject,e.data('row')))
   }
@@ -189,6 +193,10 @@ function topology(p){
     const colors={Observed:'#74e0bd',Declared:'#86b8ff',Inferred:'#eeb766',Native:'#c4a4ff'}
     const nodes=new Map(),edges=[]
     const id=(type,name)=>{
+      if(grouping.selectedIndex && type==='container'){
+        const project=data.docker.find(c=>c.name===name)?.project
+        if(project){type='project';name=project}
+      }
       const key=type+':'+name
       nodes.set(key,{data:{id:key,label:name,type}})
       return key
@@ -269,7 +277,10 @@ function news(p,priv){
   const titles=priv?['Open film collection','Creative Commons sound library','Public domain archive','Regional maps']:
     ['Designing tools that last','Inside a compressed filesystem','How a kernel schedules work','Preserving the early web']
   const rows=feed('<rss><channel>'+titles.map(t=>'<item><title>'+t+'</title></item>').join('')+'</channel></rss>',priv)
-  rows.forEach((r,i)=>line(p,r.title+(mode==='Long data'?long:''),'0'+(i+1)))
+  rows.forEach((r,i)=>{
+    const row=line(p,r.title+(mode==='Long data'?long:''),'0'+(i+1))
+    if(r.url){const a=el(row,'a','Discussion');a.href=r.url;a.rel='noreferrer';a.target='_blank'}
+  })
   el(p,'small',priv?'Private feed · titles only':'Sample headlines · offline')
 }
 function work(p){

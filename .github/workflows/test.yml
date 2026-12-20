@@ -100,8 +100,7 @@ jobs:
           python -m overlook -Hj | python -m dashboard.sample :memory: demo --same-host | python -c 'import json,sys; d=json.load(sys.stdin); assert d["host"] and d["history"][0]["total"]'
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
-          npx playwright install chromium --only-shell
-          node dashboard/browser.cjs
+          LAB_BROWSER="$(command -v google-chrome)" node dashboard/browser.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: Overlook-Lab

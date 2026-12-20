@@ -32,7 +32,8 @@ def fixture():
                   ("reader", "/input", "nfs4", "store:/archive", "0:41", True),
                   ("reader", "/views/books", "fuse", "reader", "0:55", True),
                   ("cinema", "/media", "fuse", "reader", "0:55", True),
-                  ("sync", "/data", "nfs4", "store:/archive", "0:41", False)]]
+                  ("sync", "/data", "nfs4", "store:/archive", "0:41", False),
+                  ("notes", "/exports", "nfs4", "store:/archive", "0:41", False)]]
     edges = [dict(relation="coverage", containers="named", units="named", docker_complete=True,
                   systemd_complete=True, namespaces_complete=True, host_mounts_complete=True,
                   uninspected=["scripts", "application_settings", "unloaded_units"]),
