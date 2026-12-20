@@ -7,7 +7,7 @@ import time
 
 from . import __version__
 from .core import Session, REPORT, encode, read, reason
-from .collectors import native, containers, mounts, monitors, relationships, checks
+from .collectors import native, containers, mounts, monitors, relationships, checks, infrastructure
 
 REGISTRY = {
     "host": ("H", native.host, "OS, kernel, CPU, uptime and memory", "procfs", ()),
@@ -19,6 +19,12 @@ REGISTRY = {
     "monitors": ("w", monitors.monitors, "Persisted check health, freshness and delivery", "local-state", ()),
     "relationships": ("r", relationships.relationships, "Path dependency evidence and coverage", "derived", ("targets", "containers", "units")),
     "checks": ("k", checks.checks, "Operational lifecycle and resource pressure observations", "derived+procfs", ("containers", "units")),
+    "devices": (None, infrastructure.devices, "Block devices and capacity", "lsblk", ()),
+    "interfaces": (None, infrastructure.interfaces, "Local interfaces and addresses", "ip", ()),
+    "listeners": (None, infrastructure.listeners, "Local TCP listeners and bound UDP sockets", "ss", ()),
+    "connections": (None, infrastructure.connections, "Structural links without path prerequisites", "derived", ("containers", "units")),
+    "usage": (None, infrastructure.usage, "Running container CPU and memory sample", "docker-stats", ()),
+    "audit": (None, infrastructure.audit, "Independent local inventory comparison", "native", ()),
 }
 DEFAULT_DIR = Path("/etc/overlook/profiles.d")
 NAME = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"
@@ -79,6 +85,8 @@ def plan(collectors=(), profile=(), directory=DEFAULT_DIR, **selectors):
                     raise ValueError
                 merge(field, values)
     if wanted - REGISTRY.keys():
+        raise ValueError
+    if "audit" in wanted and any(scope.values()):
         raise ValueError
     if "relationships" in wanted and (not scope["targets"] or not all(relationships.canonical(p) for p in scope["targets"])):
         raise ValueError

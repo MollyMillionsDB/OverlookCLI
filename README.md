@@ -71,3 +71,12 @@ automatic uploads, writes to documentation, remediation or notifications.
 See [design and limits](docs/design.md) and [contributor guide](AGENTS.md).
 
 Run the isolated tests from the checkout with `python3 -m unittest discover -v`.
+
+### Unfamiliar host
+
+Run `overlook -Hdk --connections` for lifecycle and structural links,
+`overlook --devices --interfaces --listeners` for local storage and networking,
+`overlook --usage` for running container statistics and `overlook --audit`
+for independent native set comparisons. Root is not required by the CLI.
+Some sources require additional access. Inspect coverage before drawing conclusions.
+Keep outputs private. See [discovery boundaries](docs/design.md#inventory-assurance).

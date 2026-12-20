@@ -149,3 +149,32 @@ guarantees. Add -w to read the existing monitor's own boot-aware status.
 CPU, memory and I/O pressure are bounded /proc/pressure observations with
 10/60/300s percentages and cumulative stalled microseconds; no threshold,
 alert or action is implied. Missing pressure support is a diagnostic.
+
+## Inventory assurance
+
+Discovery must work without private profiles or known applications. Compare
+resource identities, never counts alone. Preserve unrelated and stopped
+containers and label partial sources. Installed unit files are a separate
+population from loaded units. Never conflate shared networks with traffic,
+port publication with a reachable web UI, or process state with readiness.
+
+Use --connections alone for container network membership, Compose ownership,
+declared binds, port mappings and native service/timer references. Each
+native row identifies the declaring unit and the referenced resource. A
+Triggers edge points from timer to service. After is ordering only.
+--interfaces and --listeners observe local namespaces via ip and ss without
+probing or attributing sockets to applications. --devices uses lsblk without
+serials, labels or UUIDs. --usage requests a bounded Docker stats sample
+independently of discovery. Its values are Docker display strings.
+
+--audit is an opt-in whole-host comparison. It rejects selectors and compares
+separate native enumerations with the discovery paths for full container IDs,
+loaded unit IDs, distinct mount targets and block kernel names. It includes
+unit file context. Native listings share kernel and daemon sources, so this
+tests enumeration and projection, not independent truth about application
+behaviour. Unit changes, aliases, hotplug and races can cause differences.
+Difference counts are exact within each observation, examples capped at 32.
+A completed comparison with differences can return exit zero. Check assessment.
+Unavailable, timed out and truncated sources must never count as a match.
+Limits in the core contract still apply. The 64-container inspection ceiling
+is explicit. Uninspected resources beyond that bound require scoped follow-up.
