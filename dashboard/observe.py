@@ -18,6 +18,7 @@ def schedule(profile, targets):
         "host": (15, ["-Hj"]),
         "monitor": (60, ["-wj"]),
         "inventory": (300, ["-drkj", "--connections", *paths]),
+        "storage": (300, ["-mj"]),
         "mounts": (300, ["-p", profile, "-j"]),
         "usage": (30, ["--usage", "-j"]),
         "network": (300, ["--devices", "--interfaces", "--listeners", "-j"]),

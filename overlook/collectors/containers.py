@@ -18,6 +18,7 @@ FORMAT = "\t".join(["{{json " + (f"({v})" if v.startswith("index") else v) + "}}
     "{{range $n, $_ := .NetworkSettings.Networks}}{{json $n}} {{end}}",
     "{{range .Mounts}}{{json .Destination}} {{end}}",
     '{{range .Mounts}}{{if eq .Type "bind"}}{{json .Source}} {{json .Destination}} {{json .RW}} {{json .Propagation}} {{end}}{{end}}',
+    '{{range .Mounts}}{{if eq .Type "volume"}}{{json .Name}} {{json .Destination}} {{json .RW}} {{end}}{{end}}',
     "END"])
 IDENTITY = "{{.Id}} {{.State.Pid}} {{.State.StartedAt}}"
 
@@ -34,9 +35,21 @@ def strings(raw):
 def inspect(session, name):
     raw = session.run("docker", "inspect", "--type", "container", "--format", FORMAT, name)
     parts = raw.rstrip("\r\n").split("\t")
-    if parts.pop() != "END" or len(parts) != len(FIELDS) + 4:
+    if parts.pop() != "END" or len(parts) != len(FIELDS) + 5:
         raise ValueError
     row = {key: json.loads(value) for key, value in zip(FIELDS, parts)}
+    fields = list(strings(parts.pop()))
+    if len(fields) % 3:
+        raise ValueError
+    volumes = []
+    for volume, target, writable in zip(*(fields[i::3] for i in range(3))):
+        if (not isinstance(volume, str) or not volume or "/" in volume
+                or not isinstance(target, str) or not target.startswith("/")
+                or type(writable) is not bool):
+            raise ValueError
+        volumes.append(dict(name=volume, target=target, readonly=not writable))
+    if volumes:
+        row["volumes"] = volumes
     row.update(health=json.loads(parts[-4]), networks=list(strings(parts[-3])),
                destinations=list(strings(parts[-2])))
     bind_fields = list(strings(parts[-1]))

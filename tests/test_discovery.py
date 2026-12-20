@@ -26,7 +26,7 @@ def docker(pid=12, health=None):
                 pid=pid, started="now", restarts=0, policy="no", ports={},
                 project="example", service="app")
     return "\t".join([encode(data.get(k)) for k in FIELDS] +
-                     [encode(health), '"bridge" ', '"/data" ', '"/mnt/example" "/data" false "rprivate" ', "END"]) + "\n"
+                     [encode(health), '"bridge" ', '"/data" ', '"/mnt/example" "/data" false "rprivate" ', '"cache" "/cache" true ', "END"]) + "\n"
 
 
 def runtime(*args):
@@ -46,6 +46,11 @@ class Discovery(unittest.TestCase):
     def test_namespace_and_reuse(self):
         report = self.request()
         self.assertEqual(report["collection"], "complete")
+        row = report["results"]["docker"]["data"][0]
+        self.assertEqual(row["volumes"], [dict(name="cache", target="/cache", readonly=False)])
+        from overlook.collectors.infrastructure import container_links
+        self.assertIn(dict(kind="volume", resource="cache", container="example-app",
+                           destination="/cache", readonly=False), list(container_links(row)))
         self.assertEqual(sum(FORMAT in c.args for c in self.calls), 1)
         rows = report["results"]["mounts"]["data"]
         self.assertEqual([x["type"] for x in rows], ["autofs", "fuse.reader", "fuse.reader"])

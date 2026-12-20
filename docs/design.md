@@ -178,3 +178,15 @@ A completed comparison with differences can return exit zero. Check assessment.
 Unavailable, timed out and truncated sources must never count as a match.
 Limits in the core contract still apply. The 64-container inspection ceiling
 is explicit. Uninspected resources beyond that bound require scoped follow-up.
+
+### Storage evidence (rc7)
+
+Docker inspection additionally projects attached volume names, destinations
+and read-only flags. Connections exposes these as kind volume, distinct from
+host binds. Names are daemon-local, including generated anonymous names.
+No driver options, volume contents or backing directories are requested.
+Detached volumes are outside this population. The live lab keeps unfiltered
+host mountinfo separate from profiled namespaces. Device numbers identify
+potential shared backing within a sample only. Layers and bind views must
+not be added together as capacity. Only root usage is sampled. Remote and
+FUSE capacity remain unknown to avoid traversing stalled mounts.

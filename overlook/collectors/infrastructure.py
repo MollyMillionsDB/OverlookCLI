@@ -51,6 +51,9 @@ def container_links(row):
         yield dict(kind="project", resource=row["project"], container=name)
     for network in row.get("networks", []):
         yield dict(kind="network", resource=network, container=name)
+    for volume in row.get("volumes", []):
+        yield dict(kind="volume", resource=volume["name"], container=name,
+                   destination=volume["target"], readonly=volume["readonly"])
     for bind in row.get("binds", []):
         yield dict(kind="bind", resource=bind["source"], container=name,
                    destination=bind["target"], readonly=bind["readonly"])

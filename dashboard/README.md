@@ -196,7 +196,7 @@ The independent checks compare immediate enumerations, not historical drift.
 
 ## Temporary live lab (9J)
 
-Use a trusted, clean checkout and installed rc6 on Linux. From its root, with
+Use a trusted, clean checkout and installed rc7 on Linux. From its root, with
 SSH forwarding local 127.0.0.1:8765 to remote 127.0.0.1:8765, run:
 
 ```bash
@@ -228,11 +228,11 @@ panels explicitly. External fetches may delay updates. Optional inputs:
   ~/.ssh/overlook_lab_readonly. The client obtains GitHub SSH host keys
   via HTTPS metadata and fails closed. A temporary depth-one bare repository
   includes **all files at the current revision**. No working tree, publication,
-  scripts from the KB, write-back, or fallback to another mirror. Browser
-  edits remain disposable. Only configure sections safe to display.
+  scripts from the KB, write-back, or fallback to another mirror. Live tasks are read-only. Offline edits remain disposable. Only configure sections safe to display.
 - nginx is an absolute trusted directory of readable .conf files. dns_suffix
-  limits automatic shortcuts. Only literal HTTPS root routes with one
-  unambiguous backend matching a container name qualify. Configured services
+  limits automatic shortcuts. Literal HTTPS root routes on allowed hosts qualify even when the backend
+  cannot be identified. Use exclude_hosts for exact lowercase exceptions.
+  Unresolved targets have no container health claim. Configured services
   take precedence. Check Coverage and Topology → Proxy routes for other
   declarations. Includes, variables and alternate paths can be missed.
   No claim of activation, browser reachability or application health.

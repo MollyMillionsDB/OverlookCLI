@@ -26,7 +26,10 @@ class Live(unittest.TestCase):
         cfg = {"dns_suffix": "lab.invalid"}
         apps = [{"name": "app"}]
         self.assertEqual(launcher(cfg, rows, apps)[0][2], "https://app.lab.invalid")
-        self.assertFalse(launcher(cfg, rows+[dict(rows[0], upstream="other")], apps))
+        self.assertEqual(launcher(cfg, rows+[dict(rows[0], upstream="other")], apps)[0][3], "")
+        self.assertEqual(launcher(cfg, rows, [])[0][2], "https://app.lab.invalid")
+        self.assertFalse(launcher(dict(cfg, exclude_hosts=["app.lab.invalid"]), rows, apps))
+        self.assertFalse(launcher(cfg, parse(conf.replace("443 ssl", "80")), apps))
         self.assertFalse(launcher({}, rows, apps))
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "example.conf").write_text(conf)
@@ -40,7 +43,9 @@ class Live(unittest.TestCase):
         data = dict(checks=[timer, job], connections=[dict(kind="Triggers", unit="x.timer",
                     resource="x.service")], expected={"x.timer": 120}, inventory_at=now,
                     coverage={"checks": {"status": "ok"}})
-        self.assertEqual(jobs(data, now)[0]["issue"], "failed")
+        self.assertEqual(jobs(data, now)[0]["failed_jobs"], ["x.service"])
+        self.assertEqual(jobs(data, now)[0]["schedule"], "waiting")
+        self.assertNotEqual(jobs(data, now)[0]["issue"], "scheduler failed")
         job["last_result"] = "success"
         timer["last_trigger"] = ""
         self.assertEqual(jobs(data, now)[0]["issue"], "trigger age unknown")

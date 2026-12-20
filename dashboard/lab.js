@@ -67,7 +67,11 @@ function alerts(d){
   for(const [k,v] of Object.entries(d.sources||{}))if(v===null&&!(k==='tasks'&&d.sources.kb===null))list.push('Source · '+k+' · '+(d.source_errors?.[k]||'source unavailable'))
   if(d.sources?.kb?.skipped)list.push('KB · '+d.sources.kb.skipped+' skipped')
   if(d.sources?.proxy?.status==='partial')list.push('Source · proxy coverage partial')
-  for(const job of d.jobs||[])if(job.issue&&(job.watched||job.issue==='failed'))list.push(job.name+' · '+job.issue)
+  const failures=new Map()
+  for(const job of d.jobs||[]){
+    if(job.issue&&job.watched&&job.issue!=='scheduler failed')list.push(job.name+' · '+job.issue)
+    for(const service of job.failed_jobs||[])failures.set(service,service+' · recorded '+job.results[service]+' · '+job.name+' '+(job.schedule||'unknown'))
+  }
   const affected=[]
   for(const [name,r] of Object.entries(d.coverage)){
     if(r.status==='ok')continue
@@ -84,14 +88,15 @@ function alerts(d){
     if(m.delivery_status!=='current')list.push(m.name+' · delivery '+m.delivery_status)
     if(m.unknown_count)list.push(m.name+' · '+m.unknown_count+' unknown')
   }
-  for(const c of d.checks)if(['unhealthy','failed','restarting','dead'].includes(c.assessment))list.push(c.name+' · '+c.assessment)
-  return list
+  for(const c of d.checks)if(['unhealthy','failed','restarting','dead'].includes(c.assessment))if(!failures.has(c.name))failures.set(c.name,c.name+' · '+c.assessment)
+  return [...failures.values(),...list]
 }
 function overview(p){
   const g=box(p,'grid'),issues=alerts(data),h=data.history.at(-1),cs=containersOf(data)
   stat(g,'Attention',issues.length,null,issues.length?'warn':'accent')
   const checked=cs.filter(r=>r.health||['healthy','unhealthy','starting'].includes(r.assessment))
-  stat(g,'Healthy checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' / '+checked.length:'—')
+  stat(g,'Healthy containers',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+cs.length:'—')
+  if(cs.length)stat(g,'Check coverage',Math.round(100*checked.length/cs.length)+'%',100*checked.length/cs.length)
   stat(g,'CPU usage',pct(h?.cpu),h?.cpu)
   stat(g,'Memory used',pct(h?.memory),h?.memory)
   if(!cs.length)el(p,'p','No container evidence in this sample.','warn')
@@ -101,7 +106,7 @@ function overview(p){
 }
 function displayIssues(p,issues){
   for(const t of issues){
-    const failure=/ · (failed|unhealthy|dead|restarting|overdue|scheduler inactive)|last unhealthy/.test(t)
+    const failure=/ · (failed|unhealthy|dead|recorded|restarting|overdue|scheduler inactive)|last unhealthy/.test(t)
     el(p,'div',(failure?'Problem · ':t.startsWith('Source')?'':'Review · ')+t,(failure?'bad':'warn')+' note')
   }
 }
@@ -237,10 +242,11 @@ function monitoring(p){
   el(p,'div','Native schedules · '+timers.length,'over')
   if(data.inventory_at)el(p,'small','Schedule sample · '+new Date(data.inventory_at*1000).toLocaleString())
   const rest=el(p,'details')
-  el(rest,'summary','Other loaded timers · '+timers.filter(j=>!j.watched).length)
+  el(rest,'summary','Other loaded timers · '+timers.filter(j=>!j.watched&&!j.failed_jobs?.length&&j.issue!=='scheduler failed').length)
   for(const job of timers){
-    const row=el(job.watched?p:rest,'details');row.open=!!job.watched
-    el(row,'summary',job.name+' · '+(job.issue||job.schedule),job.issue?'warn':'')
+    const priority=job.watched||job.failed_jobs?.length||job.issue==='scheduler failed'
+    const row=el(priority?p:rest,'details');row.open=!!priority
+    el(row,'summary',job.name+' · '+(job.schedule||'unknown')+(job.issue?' · '+job.issue:'')+(job.failed_jobs?.length?' · job error':''),job.failed_jobs?.length?'bad':job.issue?'warn':'')
     line(row,'Scheduler',job.schedule||'Unknown')
     line(row,'Last trigger',job.last||'Unknown')
     line(row,'Next calendar trigger',job.next||'Not reported')
@@ -255,10 +261,10 @@ function coverage(p){
   const all=containersOf(data),links=imported?data.sources?.services||[]:config
   const proxy=data.sources?.proxy
   if(proxy)detail(p,'Declared proxy routes · '+proxy.routes.length+' · '+proxy.status,{limitations:proxy.limitations,issues:proxy.issues,...Object.fromEntries(proxy.routes.map((r,i)=>[i,r.url+' → '+r.upstream]))})
-  const mapped=new Set(links.map(entry=>entry[imported?3:4]))
+  const mapped=new Set(links.map(entry=>entry[imported?3:4]).filter(Boolean))
   const unmapped=all.filter(c=>!mapped.has(c.name)).map(c=>c.name)
   const unmatched=[...mapped].filter(name=>!all.some(c=>c.name===name))
-  detail(p,'Launcher · '+unmapped.length+' of '+all.length+' without a shortcut',{
+  detail(p,'Launcher · '+links.length+' URLs · '+unmapped.length+' containers without confirmed links',{
     unclassified:unmapped.join(', ')||'None observed','configured but unseen':unmatched.join(', ')||'None observed'})
   for(const row of data.audit||[])detail(p,row.domain.replaceAll('_',' ')+' · '+row.assessment,row)
   if(data.audit?.length)el(p,'p','This comparison uses an additional inventory pass. Changes between samples are possible.','muted')
@@ -434,7 +440,7 @@ function services(p){
     const live=(imported?.sources?.services||[]).map(([name,group,url,container,icon])=>[name,group,config[icon??2][2],url,container])
     const entries=launcher(imported?live:config,data)
     for(const group of new Set(entries.map(e=>e.group))){
-      const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group+' '+e.container))
+      const rows=entries.filter(e=>e.group===group&&matches(e.name+' '+group+' '+e.container+' '+e.url))
       if(!rows.length)continue
       el(list,'div',group,'over');const g=box(list,'grid')
       for(const r of rows){
@@ -444,7 +450,7 @@ function services(p){
         const icon=document.createElementNS(svg.namespaceURI,'path')
         icon.setAttribute('d',r.icon);icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width',2);icon.setAttribute('fill','none')
         svg.append(icon);a.append(svg)
-        el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small',r.container,'d-block');el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
+        el(a,'b',r.name+(mode==='Long data'?long:''));el(a,'small',r.container||'Backend unresolved','d-block');if(r.container)el(a,'small','● '+r.status.replaceAll('_',' '),tone(r.status))
       }
     }
     const shortcuts=new Set(entries.map(r=>r.container))
@@ -452,8 +458,8 @@ function services(p){
     if(unclassified.length){
       const section=el(list,'details')
       section.open=!!q.value
-      el(section,'summary','Discovered without a shortcut · '+unclassified.length)
-      el(section,'small','Includes supporting containers. A published port alone does not identify a safe web URL.')
+      el(section,'summary','Containers without a confirmed URL mapping · '+unclassified.length)
+      el(section,'small','An address may already appear above. Host aliases and shared backends can hide the container identity.')
       for(const c of unclassified)detail(section,c.name+' · '+(c.project||'Unclassified'),facts(c))
     }
     if(q.value&&imported)for(const item of data.sources?.kb?.items||[])
@@ -499,12 +505,21 @@ function work(p){
   if(imported){
     const kb=data.sources.kb,items=kb.items.filter(x=>x.status)
     const labels=[...new Set(['in-progress','done',...items.map(r=>r.status),'All'])]
-    const s=select(box(p,'stack'),'Project status',labels,drawActual),list=box(p)
+    const bar=box(p,'stack'),s=select(bar,'Project status',labels,drawActual)
+    const area=select(bar,'Topic',['All topics',...new Set(items.map(x=>x.home).sort())],drawActual)
+    const q=el(bar,'input');q.placeholder='Search projects';q.oninput=drawActual
+    const list=box(p,'bounded')
     function drawActual(){
       list.replaceChildren()
-      const rows=items.filter(r=>s.value==='All'||r.status===s.value)
-      el(list,'small',rows.length+' entries · '+(kb.items.length-items.length)+' without status · '+kb.skipped+' skipped during collection')
-      for(const row of rows)line(list,row.name,row.home+' · '+row.status)
+      const rows=items.filter(r=>(s.value==='All'||r.status===s.value)&&(!area.selectedIndex||area.value===r.home)&&
+        (r.name+' '+r.home).toLowerCase().includes(q.value.toLowerCase()))
+      el(list,'small',rows.length+' of '+items.length+' status-tagged notes · '+kb.skipped+' skipped during collection')
+      for(const row of rows){
+        if(kb.docs?.[row.name])detail(list,row.name+' · '+row.status,{topic:row.home,excerpt:kb.docs[row.name]})
+        else line(list,row.name,row.home+' · '+row.status)
+      }
+      if(!rows.length)el(list,'p','No matching projects.')
+      el(list,'small','Excluded from projects · '+(kb.items.length-items.length)+' other KB notes have no status.')
     }
     drawActual();return
   }
@@ -516,13 +531,32 @@ function work(p){
 function knowledge(p){
   const bar=box(p,'stack'),doc=select(bar,'Document',Object.keys(docs),draw),frag=el(bar,'select')
   frag.ariaLabel='Section';frag.onchange=show
-  const out=el(p,'pre')
-  function show(){out.textContent=excerpt(docs[doc.value],frag.selectedIndex?frag.value:'')}
-  function draw(){frag.replaceChildren();el(frag,'option','Entire document')
+  const out=box(p,'reading')
+  function show(){
+    out.replaceChildren()
+    for(const line of excerpt(docs[doc.value],frag.selectedIndex?frag.value:'').split('\n')){
+      if(!line.trim())continue
+      const tag=/^#{1,4} /.test(line)?'h3':'p'
+      const block=el(out,tag)
+      for(const part of line.replace(/^#{1,4} /,'').replace(/^- /,'• ').split(/(\*\*[^*]+\*\*|`[^`]+`)/g)){
+        if(part.startsWith('**')&&part.endsWith('**'))el(block,'strong',part.slice(2,-2))
+        else if(part.startsWith('`')&&part.endsWith('`'))el(block,'code',part.slice(1,-1))
+        else block.append(part)
+      }
+    }
+  }
+  function draw(){frag.replaceChildren();el(frag,'option','All available sections')
     for(const m of docs[doc.value].matchAll(/^## (.+)$/gm))el(frag,'option',m[1]);show()}
   draw()
 }
 function taskPanel(p){
+  if(imported?.live){
+    el(p,'small','Read-only · edit the shared checklist in the KB')
+    const rows=tasks(docs['Task list'])
+    if(!rows.length)el(p,'p','No checklist items')
+    for(const t of rows)line(p,t.title,t.done?'Done':'Open',t.done?'muted':'accent')
+    return
+  }
   const key='Task list',expected=docs[key],form=el(p,'form',null,'stack'),input=el(form,'input')
   input.placeholder='Add a task';input.maxLength=160;input.required=true
   el(form,'button','Add','active')
@@ -598,7 +632,7 @@ function render(){
     if(mode==='Loading'){el(p,'div',null,'spinner-border spinner-border-sm');el(p,'span','  Loading…');continue}
     if(mode==='Empty'){el(p,'p','No records in this sample.','muted');continue}
     if(mode==='Failure'&&!Object.hasOwn(groups.Infrastructure,name)){el(p,'p','Source unavailable. Retry with the next sample.','bad note');continue}
-    if(imported?.sources?.kb?.origin&&['Projects','Documents','Launcher'].includes(name))
+    if(imported?.sources?.kb?.origin&&['Projects','Documents','Tasks'].includes(name))
       el(p,'p',imported.sources.kb.origin,'muted')
     if(imported && !Object.hasOwn(groups.Infrastructure,name)){
       const key=({Tasks:'tasks',Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'

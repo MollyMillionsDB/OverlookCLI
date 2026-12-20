@@ -25,6 +25,7 @@ GROUPS = {
     "host": (60, ["host"]),
     "monitor": (150, ["monitors"]),
     "inventory": (660, ["docker", "checks", "relationships", "connections"]),
+    "storage": (660, ["storage"]),
     "mounts": (660, ["mounts"]),
     "usage": (100, ["usage"]),
     "network": (660, ["interfaces", "listeners", "devices"]),
@@ -37,16 +38,19 @@ def launcher(config, routes, docker):
     suffix = config.get("dns_suffix", "").lower()
     seen = {urlsplit(row[2]).hostname for row in manual}
     names = {row["name"] for row in docker}
-    by_host = {}
-    for r in routes:
-        if (suffix and r["host"].endswith("."+suffix) and r["host"] not in seen
-                and r["url"].startswith("https://")):
-            by_host.setdefault(r["host"], set()).add((r["url"], r["upstream"]))
-    for host, matches in sorted(by_host.items()):
-        if len(matches) == 1:
-            url, upstream = next(iter(matches))
-            if upstream in names:
-                manual.append([host, "Proxy routes · unverified", url, upstream, 2])
+    by_url = {}
+    for route in routes:
+        host, url = route["host"], route["url"]
+        target = urlsplit(url)
+        if (suffix and host.endswith("."+suffix) and host not in seen
+                and target.hostname == host and target.scheme == "https"
+                and not (target.username is not None or target.query or target.fragment or target.path)
+                and host not in config.get("exclude_hosts", [])):
+            by_url.setdefault(url, set()).add(route["upstream"])
+    for url, backends in sorted(by_url.items()):
+        backend = next(iter(backends)) if len(backends) == 1 else None
+        name = backend if backend in names else ""
+        manual.append([urlsplit(url).netloc, "Proxy routes · unverified", url, name, 2])
     return manual
 
 
@@ -71,9 +75,8 @@ def jobs(data, now):
             issue = "evidence stale"
         elif not timer:
             issue = "not observed"
-        elif timer["assessment"] == "failed" or any(
-                v not in ("unknown", "success") for v in results.values()):
-            issue = "failed"
+        elif timer["assessment"] == "failed":
+            issue = "scheduler failed"
         elif name in watched:
             if timer["assessment"] not in ("waiting", "active"):
                 issue = "scheduler "+timer["assessment"]
@@ -83,7 +86,8 @@ def jobs(data, now):
                 issue = "overdue at observation"
             elif not results or "unknown" in results.values():
                 issue = "job result unknown"
-        rows.append(dict(name=name, watched=name in watched, issue=issue, results=results,
+        failures = [k for k, v in results.items() if v not in ("success", "unknown")]
+        rows.append(dict(name=name, failed_jobs=failures, watched=name in watched, issue=issue, results=results,
                          schedule=timer.get("assessment"), last=stamp, next=timer.get("next_trigger")))
     return rows
 
@@ -92,7 +96,8 @@ class State:
     def __init__(self, config, db):
         self.config, self.db = config, db
         self.data = {k: [] for k in FIELDS}
-        self.data.update(coverage={k: dict(status="missing", reasons=[]) for k in FIELDS},
+        self.data["storage"] = []
+        self.data.update(coverage={k: dict(status="missing", reasons=[]) for k in self.data},
                          scope=dict(mounts={}, inventory={}), sources={}, source_errors={},
                          last_read={}, history=[], environment="live", live=True,
                          expected=config.get("timers", {}))
@@ -107,6 +112,9 @@ class State:
                 data[k] = []
             return
         obs = project(report)
+        if name == "storage":
+            obs["storage"] = obs["mounts"]
+            obs["coverage"]["storage"] = obs["coverage"]["mounts"]
         for k in keys:
             data[k] = obs[k]
             data["coverage"][k] = dict(obs["coverage"][k], at=obs["at"])
