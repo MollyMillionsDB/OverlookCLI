@@ -112,6 +112,13 @@ def jobs(data, now):
     return rows
 
 
+def client_origin(config):
+    value = config.get("transfer_client", "")
+    if value and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/transmission/web/", value):
+        raise ValueError()
+    return value.split("/transmission/")[0]
+
+
 class State:
     def __init__(self, config, db):
         self.library = Library(config, Path.cwd()/"mirror")
@@ -187,8 +194,11 @@ class State:
             source("rpc", 30, 10, lambda: rpc(c["rpc"], c.get("auth")))
         if c.get("news"):
             source("news", 900, 10, lambda: headlines("https://news.ycombinator.com/rss"))
-        if c.get("tracker"):
-            source("tracker", 900, 10, lambda: headlines(c["tracker"], True))
+        for key in ("tracker", "tracker_day"):
+            if c.get(key):
+                source(key, 900, 10, lambda key=key: headlines(c[key], True))
+        if c.get("assembly") and client_origin(c):
+            data["client"] = c["transfer_client"]
 
     def export(self, now):
         data = self.data
@@ -307,6 +317,8 @@ def main():
         config.update(json.loads(extra.read_text()))
     cache, events = [None], queue.Queue(maxsize=32)
     html = build(assembly=config.get("assembly") is True).replace("connect-src 'none'", "connect-src 'self'").encode()
+    if config.get("assembly") and client_origin(config):
+        html = html.replace(b"base-uri 'none'", b"frame-src "+client_origin(config).encode()+b"; base-uri 'none'", 1)
     state = State(config, sqlite3.connect("history.sqlite"))
     store = Store(Path.home()/".local/state/overlook") if config.get("assembly") else None
     with Server(("127.0.0.1", 8765), handler(token, html, cache, store, state.library if store else None)) as server:

@@ -202,3 +202,18 @@ and credentials out of browser requests. The optional writer uses a
 separate credential and a file revision check. Test it with disposable
 data before considering any production permission. Dashboard preferences
 do not configure native monitors or notification delivery.
+
+## Ridge refinement
+
+Docker inspect projects an optional healthcheck classification (absent,
+disabled or configured) when no health status exists. The template checks
+only for the disable sentinel and never emits command strings. Missing
+classification remains unknown. Remote capacity would require an independent
+bounded measurement source. Direct filesystem queries may trigger autofs
+or wait on a stalled server, so this iteration only reads mount metadata.
+
+An operator-selected transfer client gets a single HTTPS frame origin
+in the temporary page policy. Explicit navigation loads that application
+with its own permissions. The CLI has no network or control role.
+No browser-provided feed addresses, private links or credentials flow
+through the preference endpoint. Navigation history is memory-only.

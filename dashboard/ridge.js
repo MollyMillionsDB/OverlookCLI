@@ -18,7 +18,7 @@ async function loadPrefs(){
     if(!result.prefs||typeof result.version!=='string')return
     if(!ready||result.version!==version){
       prefs=result.prefs;version=result.version;ready=true
-      if(imported&&tab==='Home')render()
+      if(imported&&tab==='Home'&&!rearranging)render()
     }
   }catch{if(!ready)message('Preferences unavailable · using defaults')}
 }
@@ -29,7 +29,7 @@ function saveControl(p,next){
     save.disabled=true
     try{
       const updated=isLive?await post('preferences',{version:baseVersion,prefs:next}):{prefs:next,version}
-      prefs=updated.prefs;version=updated.version
+      rearranging=false;window.ridgeEditing=false;prefs=updated.prefs;version=updated.version
       for(const key of Object.keys(shown))delete shown[key]
       message(isLive?'Saved on this server':'Saved for this demo tab')
       render()
@@ -44,49 +44,199 @@ function check(p,title,value,onchange){
   input.type='checkbox';input.checked=value;input.onchange=()=>onchange(input.checked)
   el(label,'span',title)
 }
+const feeds={news:'Hacker News',tracker:'Latest 100',tracker_day:'Latest 24 hours'}
+function limit(key){return prefs.feeds?.[key]?.limit||prefs.count||5}
+function stories(key){
+  const rules=prefs.feeds?.[key]||{}
+  const words=k=>(rules[k]||'').toLowerCase().split(',').map(s=>s.trim()).filter(Boolean)
+  const yes=words('include'),no=words('exclude'),seen=new Set()
+  if(key==='tracker_day'&&!hidden('tracker'))
+    for(const row of stories('tracker')||[])seen.add(row.title.trim().toLowerCase())
+  return data.sources?.[key]?.filter(row=>{
+    const title=row.title.trim().toLowerCase()
+    if(seen.has(title)||yes.length&&!yes.some(w=>title.includes(w))||no.some(w=>title.includes(w))||
+      rules.category&&rules.category!==row.category)return false
+    seen.add(title);return true
+  })
+}
+function textField(p,label,value,max,change){
+  const wrap=el(p,'label',label,'field')
+  const input=el(wrap,'input')
+  input.value=value||'';input.maxLength=max;input.ariaLabel=label
+  input.oninput=()=>change(input.value.trim())
+  return input
+}
 function settings(p){
-  const next=structuredClone(prefs)
-  el(p,'p',isLive?'Shared on this server. Save to apply to other devices.':'Preview · preferences last until this tab reloads.','muted')
-  const bar=box(p,'stack')
+  const next=structuredClone(prefs),sources=data.sources||{}
+  el(p,'p',isLive?'Shared on this server. Save to apply to other devices.':'Preview · preferences last until reload.','muted')
+  const top=groupBox(p,'Home')
+  const bar=box(top,'stack')
   el(bar,'span','Landscape')
   select(bar,'Landscape',['Auto','Dawn','Day','Sunset','Night'],v=>next.light=v).value=prefs.light||'Auto'
-  el(bar,'span','Stories per feed')
-  select(bar,'Stories per feed',['3','5','8'],v=>next.count=Number(v)).value=String(prefs.count||5)
-  el(p,'h3','Home sections')
-  for(const [key,name] of Object.entries({projects:'In progress',tasks:'Tasks',downloads:'Transmission',news:'Hacker News',tracker:'TorrentLeech'})){
-    const missing=['news','tracker'].includes(key)&&!(key in (data.sources||{}))
-    check(p,name+(missing?' · source disabled on server':''),!hidden(key),on=>{
+  function toggle(parent,key,name){
+    check(parent,name,!hidden(key),on=>{
       next.hidden=(next.hidden||[]).filter(k=>k!==key);if(!on)next.hidden.push(key)
     })
   }
-  el(p,'h3','Priority projects')
-  const pins=el(p,'input')
-  pins.ariaLabel='Priority projects';pins.placeholder='42.12, 42.15'
-  pins.value=(prefs.pins||data.sources.priority||[]).join(', ')
-  pins.oninput=()=>{next.pins=pins.value.split(/[,\s]+/).filter(Boolean)}
-  el(p,'p','Enter topic numbers in display order. Manage shortcut names, icons and order under Services.','muted')
+  if('kb' in sources)toggle(top,'projects','In progress')
+  if('tasks' in sources)toggle(top,'tasks','Tasks')
+  if('rpc' in sources)toggle(top,'downloads','Transfer activity')
+  const available=Object.keys(feeds).filter(k=>k in sources)
+  if(available.length){
+    const block=groupBox(p,'Feeds','Choose what appears on Home. Separate keywords with commas. Any inclusion matches, exclusions win.')
+    for(const k of available){
+      const row=el(block,'details')
+      el(row,'summary',feeds[k]+(k==='news'?'':' · Private RSS'))
+      toggle(row,k,'Show on Home')
+      const rules=(next.feeds??={})[k]??={}
+      el(row,'span','Entries shown ')
+      select(row,'Entries · '+feeds[k],['3','5','8'],v=>rules.limit=Number(v)).value=String(limit(k))
+      for(const field of ['include','exclude'])textField(row,field==='include'?'Include keywords':'Exclude keywords',rules[field],100,s=>rules[field]=s)
+      const cats=[...new Set([rules.category,...(sources[k]||[]).map(r=>r.category)].filter(Boolean))]
+      if(cats.length)select(row,'Category · '+feeds[k],['All categories',...cats],v=>rules.category=v==='All categories'?'':v).value=rules.category||'All categories'
+    }
+  }
+  if(sources.kb){
+    const block=groupBox(p,'Priority documents','Pinned documents appear here in order. Active projects also move up on Home.')
+    const pins=next.pins=[...(prefs.pins||sources.priority||[])]
+    const list=box(block,'pinlist')
+    const notes=sources.kb.items.filter(x=>/^\d\d\.\d\d /.test(x.name))
+    const q=textField(block,'Find a document','',90,paint)
+    const matches=box(block,'pinlist')
+    function paint(){
+      list.replaceChildren();matches.replaceChildren()
+      pins.forEach((id,i)=>{
+        const row=box(list,'stack')
+        const note=notes.find(x=>x.name.startsWith(id+' '))
+        el(row,'span',note?.name||id+' · unavailable')
+        if(i)button(row,'Move up',()=>{pins.splice(i-1,0,...pins.splice(i,1));paint()})
+        button(row,'Remove',()=>{pins.splice(i,1);paint()})
+      })
+      if(!q.value.trim())return
+      for(const n of notes.filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase())&&!pins.includes(x.name.slice(0,5))).slice(0,8))
+        button(matches,'Pin '+n.name,()=>{pins.push(n.name.slice(0,5));q.value='';paint()}).disabled=pins.length>=30
+      if(!matches.children.length)el(matches,'small','No additional matching documents')
+    }
+    paint()
+  }
   saveControl(p,next)
-  el(p,'h3','Sources')
-  for(const key of ['kb','proxy','rpc','news','tracker'])line(p,key,!(key in data.sources)?'Disabled':data.sources[key]==null?'Unavailable':'Loaded')
-  el(p,'small','Credentials, feed URLs and writer access are configured on the server.')
+  const diag=groupBox(p,'Connections','Sources are configured on the server. Last successful samples are shown where available.')
+  for(const [key,title] of Object.entries({kb:'Knowledge and projects',tasks:'Shared checklist',proxy:'Service routes',rpc:'Transfer activity',...feeds})){
+    if(!(key in sources))continue
+    const age=data.last_read?.[key]
+    line(diag,title,(sources[key]==null?'Unavailable · '+(data.source_errors?.[key]||'check server configuration'):sources[key]?.status==='partial'?'Partial':'Connected')+(age?' · '+elapsed(Date.now()/1000-age):''),sources[key]==null?'warn':'muted')
+  }
 }
-function shortcuts(p){
+function client(p){
+  if(!isLive||!data.client)return transferPanel(p)
+  const a=el(p,'a','Open Transmission in a new tab ↗')
+  a.href=data.client;a.target='_blank';a.rel='noopener noreferrer'
+  el(p,'p','This is the separate transfer client. Its controls act on your server. If embedding is blocked, use the link above.','muted')
+  const frame=el(p,'iframe',null,'client')
+  frame.title='Transmission web client';frame.referrerPolicy='no-referrer'
+  frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-downloads')
+  frame.src=data.client
+}
+function sortedApps(){
+  return links().map((r,i)=>({r,i,p:prefs.apps?.[r.url]}))
+    .sort((a,b)=>(a.p?.order??a.i)-(b.p?.order??b.i)||a.i-b.i)
+}
+function draft(items){
   const next=structuredClone(prefs)
   next.apps||={}
-  check(p,'Show new shortcuts automatically',prefs.auto!==false,on=>next.auto=on)
-  el(p,'p','Hiding a shortcut keeps it in the catalogue and search. Use a short label or emoji for a custom icon.','muted')
-  links().forEach((r,i)=>{
-    const row=box(p,'prefrow')
-    const item=next.apps[r.url]||={name:'',icon:'',order:i,show:prefs.auto!==false}
-    check(row,r.name,item.show,on=>item.show=on)
-    for(const [key,label,max] of [['name','Display name',64],['icon','Icon',8],['order','Order',3]]){
-      const input=el(row,'input');input.ariaLabel=label+' · '+r.name;input.placeholder=label
-      input.value=item[key];input.maxLength=max
-      if(key==='order'){input.type='number';input.min=0;input.max=999}
-      input.oninput=()=>item[key]=key==='order'?Number(input.value):input.value.trim()
-    }
+  items.forEach(({r,p},order)=>next.apps[r.url]={show:p?.show??prefs.auto!==false,name:'',icon:'',...p,order})
+  return next
+}
+function catalog(p){
+  const items=sortedApps(),next=draft(items)
+  textField(p,'Find a service','',80,value=>{
+    for(const card of list.children)card.hidden=!card.dataset.search.includes(value.toLowerCase())
   })
+  check(p,'Show new services on Home',prefs.auto!==false,on=>next.auto=on)
+  const list=box(p,'catalog')
+  const labels=['Play','Transfers','Book','Sync','Library','Shield','Photo','Calendar','Chevron','Map']
+  for(const {r,i} of items){
+    const row=next.apps[r.url],card=box(list,'serviceCard')
+    card.dataset.search=[row.name,r.name,r.url,r.container,row.category,r.group].join(' ').toLowerCase()
+    const head=box(card,'serviceHead')
+    entry(head,r,i,true)
+    el(card,'small',(row.category||r.group)+' · '+new URL(r.url).host)
+    const observed=containersOf(data).find(x=>x.name===r.container)
+    el(card,'p',observed?observed.name+' · '+healthText(observed):'Web address only · no linked container','muted')
+    if(data.client&&new URL(r.url).origin===new URL(data.client).origin)button(card,'Open transfer client',()=>jump('Transmission'))
+    const drawer=el(card,'details')
+    el(drawer,'summary','Customize '+r.name)
+    const fields=box(drawer)
+    function controls(){
+      fields.replaceChildren()
+      check(fields,'Show on Home',row.show,v=>row.show=v)
+      textField(fields,'Display name · '+r.name,row.name,64,v=>row.name=v)
+      textField(fields,'Category',row.category,40,v=>row.category=v)
+      const choices=box(fields,'icons')
+      const input=textField(fields,'Initials or emoji',/^@\d$/.test(row.icon)?'':row.icon,8,v=>{row.icon=v;paint()})
+      function paint(){
+        choices.replaceChildren()
+        labels.forEach((name,index)=>{
+          const b=button(choices,'',()=>{row.icon='@'+index;input.value='';paint()})
+          b.ariaLabel=name+' icon';b.title=name;b.setAttribute('aria-pressed',row.icon==='@'+index);icon(b,index)
+        })
+      }
+      paint()
+      button(fields,'Restore defaults',()=>{Object.assign(row,{icon:'',name:'',category:'',show:true});controls()})
+    }
+    controls()
+  }
+  if(!items.length)el(p,'p','No service addresses available. Check Connections in Settings.')
+  el(p,'small','Status describes the linked container. Web availability is untested.')
   saveControl(p,next)
+}
+let rearranging=false
+function arrange(p){
+  const items=sortedApps(),next=draft(items)
+  const panel=box(p,'arrange')
+  el(panel,'strong','Arrange shortcuts')
+  el(panel,'small','Drag a grip or use the arrows. Save to share this order.')
+  const grid=box(panel,'appgrid')
+  let from=-1
+  function move(a,b){
+    if(a<0||b<0||b>=items.length||a===b)return
+    items.splice(b,0,...items.splice(a,1))
+    items.forEach(({r},i)=>next.apps[r.url].order=i)
+    paint()
+    grid.querySelector('[data-index="'+b+'"] button')?.focus()
+  }
+  function paint(){
+    grid.replaceChildren()
+    const visible=items.filter(x=>next.apps[x.r.url].show)
+    for(const [j,item] of visible.entries()){
+      const {r}=item,index=items.indexOf(item)
+      const tile=box(grid,'shortcut movable')
+      const grip=button(tile,'⠿ '+(item.p?.name||r.name),()=>{})
+      grip.style.touchAction='none'
+      grip.onpointerdown=e=>{
+        if(e.button!==0)return
+        from=index;grip.setPointerCapture(e.pointerId);tile.classList.add('moving')
+      }
+      const target=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest('.movable')
+      grip.onpointermove=e=>{
+        if(from===index)for(const t of grid.children)t.classList.toggle('drop',t===target(e))
+      }
+      grip.onpointerup=e=>{
+        const to=target(e),a=from;from=-1
+        for(const t of grid.children)t.classList.remove('moving','drop')
+        if(to)move(a,Number(to.dataset.index))
+      }
+      grip.onpointercancel=()=>{from=-1;paint()}
+      tile.dataset.index=index
+      const bar=box(tile,'stack')
+      for(const [d,label] of [[-1,'←'],[1,'→']]){
+        const b=button(bar,label,()=>move(index,items.indexOf(visible[j+d])))
+        b.disabled=!visible[j+d];b.ariaLabel=(d<0?'Move earlier · ':'Move later · ')+r.name
+      }
+    }
+  }
+  paint();saveControl(panel,next)
+  button(panel,'Cancel',()=>{rearranging=false;render()})
 }
 function markdown(p,text){
   p.replaceChildren()

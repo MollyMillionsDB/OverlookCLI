@@ -102,3 +102,37 @@ class RidgeTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 t.join()
+
+
+class RefinementTests(unittest.TestCase):
+    def test_controlled_frame(self):
+        from dashboard.live import client_origin
+        self.assertEqual(client_origin({}), "")
+        host = "https://transfer.example.invalid"
+        self.assertEqual(client_origin({"transfer_client": host+"/transmission/web/"}), host)
+        for value in (host+"/?token=hidden", "https://user@host/transmission/web/",
+                      "http://host/transmission/web/", host+"; script-src *"):
+            with self.assertRaises(ValueError):
+                client_origin({"transfer_client": value})
+
+    def test_feed_rules_and_privacy(self):
+        from dashboard.providers import headlines
+        xml = b"<rss><channel><item><title>Atlas</title><category>Maps</category><link>https://private.invalid/key</link></item></channel></rss>"
+        with patch("dashboard.providers.request", return_value=xml):
+            self.assertEqual(headlines("mock", True), [dict(title="Atlas", category="Maps", url=None)])
+        preferences({"feeds": {"tracker_day": {"include": "city", "limit": 5}}})
+        for row in ({"url": "private"}, {"limit": 100}, {"exclude": "x"*101}):
+            with self.assertRaises(ValueError):
+                preferences({"feeds": {"tracker": row}})
+
+    def test_check_evidence(self):
+        from overlook.collectors.containers import inspect, FIELDS
+        from unittest.mock import Mock
+        session = Mock()
+        fields = dict(id="sample", name="/app", pid=42, state="running")
+        for reason in ("configured", "absent", "disabled"):
+            session.run.return_value = "\t".join([json.dumps(fields.get(k)) for k in FIELDS]+[
+                json.dumps({"check": reason}), "", "", "", "", "END"])
+            result = inspect(session, "app")
+            self.assertEqual(result["healthcheck"], reason)
+            self.assertNotIn("health", result)

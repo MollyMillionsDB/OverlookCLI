@@ -9,7 +9,7 @@ from pathlib import Path
 
 FIELDS = {
     "host": "os kernel arch cpus uptime_s memory_kib available_kib",
-    "docker": "id name state image project service policy restarts health",
+    "docker": "id name state image project service policy restarts health healthcheck",
     "connections": "kind resource container unit destination readonly address port",
     "interfaces": "name state addresses",
     "listeners": "protocol state address port",

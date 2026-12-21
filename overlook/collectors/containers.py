@@ -14,7 +14,7 @@ for key, label in (("project", "project"), ("service", "service"),
 
 FORMAT = "\t".join(["{{json " + (f"({v})" if v.startswith("index") else v) + "}}"
                     for v in FIELDS.values()] + [
-    '{{with index .State "Health"}}{{json .Status}}{{else}}null{{end}}',
+    '{{with index .State "Health"}}{{json .Status}}{{else}}{{with index .Config "Healthcheck"}}{{with .Test}}{{if eq (index . 0) "NONE"}}{"check":"disabled"}{{else}}{"check":"configured"}{{end}}{{else}}null{{end}}{{else}}{"check":"absent"}{{end}}{{end}}',
     "{{range $n, $_ := .NetworkSettings.Networks}}{{json $n}} {{end}}",
     "{{range .Mounts}}{{json .Destination}} {{end}}",
     '{{range .Mounts}}{{if eq .Type "bind"}}{{json .Source}} {{json .Destination}} {{json .RW}} {{json .Propagation}} {{end}}{{end}}',
@@ -50,7 +50,13 @@ def inspect(session, name):
         volumes.append(dict(name=volume, target=target, readonly=not writable))
     if volumes:
         row["volumes"] = volumes
-    row.update(health=json.loads(parts[-4]), networks=list(strings(parts[-3])),
+    health = json.loads(parts[-4])
+    if isinstance(health, dict):
+        if health.get("check") not in ("configured", "absent", "disabled"):
+            raise ValueError
+        row["healthcheck"] = health["check"]
+        health = None
+    row.update(health=health, networks=list(strings(parts[-3])),
                destinations=list(strings(parts[-2])))
     bind_fields = list(strings(parts[-1]))
     if len(bind_fields) % 4:

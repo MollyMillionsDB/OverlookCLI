@@ -94,8 +94,16 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
   alerts, shared settings, shortcuts, feed and transfer controls, topic
   browsing, work context, restricted task editor and topology styling.
   See dashboard/README.md. Live task writes remain gated.
-- 9M.10 pending private review. Verify save and restart, note selection,
-  Home refresh and alert navigation, topology and Work with real data.
+- 9M.10 owner and browser review identified gaps in navigation, status
+  interpretation, service customization and source-specific settings.
+- 9M.11–20 implemented on assembly/ridge. Grouped storage and monitoring,
+  Docker check evidence, topology history, service catalogue, ordering,
+  preferences, feed filters, document priority and optional external client.
+  See dashboard/README.md. Knowledge publishing and task conventions are
+  separate workstreams. Live checklist writes remain gated.
+- 9M.21 isolated tests and private review. Verify live selection recovery,
+  service edits across restart, transfer client or direct link, optional
+  private feeds, and monitoring clarity. Do not change service policy.
 - 9N code, security and performance review before 9O deployment approval.
   Keep native scheduling and notifications unchanged. Retained alert
   transitions need historical evidence in step 10.

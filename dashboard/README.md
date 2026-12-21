@@ -381,3 +381,39 @@ the selected checklist. The underlying GitHub credential can have broader
 authority. Do not enable before a separate permissions and recovery review.
 On conflict, reload and inspect the latest revision before retrying.
 No writer credentials belong in the launcher or browser.
+
+### Refinement preview (9M.11–21)
+
+Use Services to customize each card inline. Save the catalogue to apply
+changes. On Home choose Arrange shortcuts or hold a shortcut, then drag
+a grip or use the arrow buttons. Saving assigns consecutive positions.
+Visibility and priority affect presentation only. Priority documents use
+the existing numbered knowledge index. Documents remains a temporary reader.
+Topology keeps the last 40 navigation states in the tab including camera
+and selection. Back and Forward revisit these against the current data.
+Inventory search is scoped to the current visit.
+
+Optional private server settings for the temporary assembly:
+
+- transfer_client accepts a trusted HTTPS origin followed by
+  /transmission/web/ with no credentials or query. Use a separate origin.
+  The Home transfer heading opens this external client in an isolated frame
+  with a direct link available even when framing or cookies are blocked.
+  Opening the client exposes its own real controls. Ridge does not supply
+  authentication or proxy requests. Keep existing service protections.
+  Without this setting the limited read-only transfer panel remains.
+- tracker and tracker_day are independent private HTTPS RSS URLs for the
+  latest hundred and daily feeds. Put URLs only in the private server
+  configuration. Never include these values in a browser preference or
+  report. The parser takes at most 100 items per private feed and exposes
+  titles and simple categories only. Settings filters these in memory.
+  Titles are deduplicated case-insensitively within each feed and the daily
+  feed omits matches already in the enabled latest-hundred feed.
+- The CLI may supply healthcheck evidence when no Docker status exists.
+  Older collectors still work and leave the reason unspecified.
+  Storage reports root capacity only. Monitoring distinguishes recorded
+  job results from scheduler state. It never fetches raw journal content.
+
+The browser suite uses synthetic state and a simulated client. Validate
+actual embedding, authentication, settings across restarts and feed
+metadata separately before accepting the live environment.

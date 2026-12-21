@@ -98,8 +98,8 @@ function overview(p){
   if(issues.length)button(headline,'Inspect',()=>{current='Attention';render()})
   p.insertBefore(headline,g)
   const checked=cs.filter(r=>['healthy','unhealthy','starting'].includes(r.health||r.assessment))
-  stat(g,'Healthy checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+checked.length:'—')
-  if(cs.length)stat(g,'Checked containers',checked.length+' of '+cs.length,100*checked.length/cs.length)
+  stat(g,'Passed container checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+checked.length:'—')
+  if(cs.length)stat(g,'Containers reporting health',checked.length+' of '+cs.length,100*checked.length/cs.length)
   stat(g,'CPU usage',pct(h?.cpu),h?.cpu)
   spark(g,'cpu')
   stat(g,'Memory used',pct(h?.memory),h?.memory)
@@ -114,9 +114,19 @@ function displayIssues(p,issues){
     const failure=/ · (failed|unhealthy|dead|recorded|restarting|overdue|scheduler inactive)|last unhealthy/.test(t)
     const parts=t.split(' · '),card=box(p,(failure?'bad':'warn')+' note')
     el(card,'strong',failure?'Problem · '+parts[0]:parts[0]==='Source'?'Source · '+parts[1]:'Review · '+parts[0])
-    el(card,'div',parts.slice(parts[0]==='Source'?2:1).join(' · '))
     const job=data.jobs?.find(j=>j.failed_jobs?.includes(parts[0]))
-    if(job&&current==='Attention'){
+    const result=job?.results?.[parts[0]]||data.checks.find(c=>c.kind==='unit'&&c.name===parts[0])?.last_result
+    if(result==='exit-code'){
+      el(card,'div','Last execution failed'+(job?.schedule==='waiting'?' · Timer still armed':''))
+      const evidence=el(card,'details')
+      el(evidence,'summary','Technical evidence')
+      line(evidence,parts[0],result)
+      if(job)line(evidence,job.name,job.schedule||'Unknown')
+    }else el(card,'div',parts.slice(parts[0]==='Source'?2:1).join(' · '))
+    if(parts[1]?.startsWith('recorded exit-code')||result==='exit-code'){
+      el(card,'p','The cause is unknown. Check the service journal for this run.')
+    }
+    if(job&&['Attention','Monitoring'].includes(current)){
       line(card,'Last trigger',job.last||'Unknown')
       line(card,'Next calendar trigger',job.next||'Not reported')
     }
@@ -207,7 +217,7 @@ function facts(c){
   const links=(data.connections||[]).filter(r=>r.container===c.name)
   const usage=data.usage?.find(r=>r.name===c.name)
   return {...c,project:c.project||absence('docker'),
-    health:c.health||(c.assessment==='running_unchecked'?'Running · no check result':'Unknown'),
+    health:c.health||healthText(c),
     networks:links.filter(r=>r.kind==='network').map(r=>r.resource).join(', ')||absence('connections'),
     published:links.filter(r=>r.kind==='published').map(r=>r.address+':'+r.port+' → '+r.resource).join(', ')||absence('connections'),
     binds:links.filter(r=>r.kind==='bind').map(r=>r.resource+' → '+r.destination+(r.readonly?' ro':' rw')).join('\n')||absence('connections'),
@@ -245,6 +255,7 @@ function endpoints(p){
 function inventory(p){
   const b=box(p,'stack'),q=el(b,'input');q.placeholder='Filter by name or project'
   const s=select(b,'Kind',['All','Containers','Units'],draw),list=box(p,'bounded')
+  button(b,'Clear filters',()=>{s.selectedIndex=0;q.value='';draw()})
   q.oninput=draw
   function draw(){
     list.replaceChildren()
@@ -257,16 +268,29 @@ function inventory(p){
     if(!list.children.length)el(list,'p',q.value?'No matches':absence('checks'))
   }draw()
 }
-function mounts(p){
+function groupBox(parent,title,copy){
+  const card=box(parent,'ridgegroup')
+  el(card,'h3',title)
+  if(copy)el(card,'p',copy,'muted')
+  return card
+}
+function healthText(c){
+  if(c.assessment!=='running_unchecked')return (c.assessment||c.state||'Unknown').replaceAll('_',' ')
+  return ({absent:'No Docker check configured',disabled:'Docker check disabled',configured:'Check configured · no result yet'})[c.healthcheck]||'Running · no health result supplied by Docker'
+}
+function mounts(root){
+  let p=groupBox(root,'Filesystem capacity','Local root only. Remote and virtual usage is unknown. Shared views cannot be added together.')
   const h=data.history.at(-1),grid=box(p,'grid')
   const gib=n=>n==null?'Unknown':(n/2**30).toFixed(1)+' GiB'
   stat(grid,'Root used',gib(h?.used),h?.total?100*h.used/h.total:null)
   stat(grid,'Root available',gib(h?.free))
   stat(grid,'Root capacity',gib(h?.total))
-  el(p,'small','Only root is sampled for capacity. Multiple views may share storage. Remote and virtual usage is unknown.')
+  p=groupBox(root,'Physical storage','Disk and partition sizes include overlapping space.')
   const disks=section(p,'Block devices',data.devices?.length||0,true)
   for(const disk of data.devices||[])line(disks,disk.name+' · '+disk.type,gib(disk.bytes))
   if(!data.devices?.length)line(disks,'Block devices',absence('devices'))
+  p=groupBox(root,'Mounted storage','Layers can share a target. Expand a filesystem type to inspect its paths.')
+  if(!data.storage)el(p,'small','Host mount inventory unavailable')
   if(data.storage){
     const layers=new Map(),origins=new Map()
     for(const row of data.storage){
@@ -289,6 +313,7 @@ function mounts(p){
     }
     if(!data.storage.length)line(p,'Host mounts',absence('storage'))
   }
+  p=groupBox(root,'Application storage','Declared bindings and volumes are separate from observed mounts in the selected namespaces.')
   for(const kind of ['volume','bind']){
     const rows=(data.connections||[]).filter(c=>c.kind===kind)
     const group=section(p,kind==='volume'?'Attached Docker volumes':'Declared bind mounts',rows.length)
@@ -312,17 +337,29 @@ function mounts(p){
   el(p,'p','Shared views','over')
   for(const e of data.relationships.filter(e=>e.via))line(p,e.via+' → '+e.subject,e.view+' · inferred')
 }
-function monitoring(p){
-  const fleet=containersOf(data),grid=box(p,'grid overview-grid')
-  stat(grid,'Containers',fleet.length)
-  stat(grid,'Healthy',fleet.filter(x=>x.assessment==='healthy').length)
-  stat(grid,'Unchecked',fleet.filter(x=>x.assessment==='running_unchecked').length)
-  const failed=data.checks.filter(x=>x.kind==='unit'&&x.assessment==='failed')
-  stat(grid,'Failed units',data.coverage.checks?.status==='ok'?failed.length:failed.length+' observed',null,failed.length?'bad':'')
-  const checked=fleet.filter(c=>['healthy','unhealthy','starting'].includes(c.assessment)).length
-  line(p,'Container health coverage',fleet.length?checked+' of '+fleet.length+' · '+Math.round(100*checked/fleet.length)+'%':'Unknown')
-  for(const row of failed)line(p,row.name,row.last_result||row.assessment,'bad')
-  el(p,'div','Monitor state at observation','over')
+function monitoring(root){
+  const fleet=containersOf(data)
+  let p=groupBox(root,'Requires attention')
+  const problems=alerts(data).filter(t=>!t.startsWith('Source · ')&&!t.startsWith('KB · '))
+  if(problems.length)displayIssues(p,problems)
+  else el(p,'p','No issues reported in the available evidence.')
+  p=groupBox(root,'Application health','Docker health results describe containers. A running process alone cannot confirm application health.')
+  const grid=box(p,'grid overview-grid')
+  const count=state=>fleet.filter(c=>c.assessment===state).length
+  stat(grid,'Containers observed',fleet.length)
+  stat(grid,'Passed',count('healthy'))
+  stat(grid,'Failed',count('unhealthy'),null,count('unhealthy')?'bad':'')
+  stat(grid,'Running without a result',count('running_unchecked'))
+  if(data.coverage.checks?.status!=='ok'||data.coverage.docker?.status!=='ok')el(p,'small','Inventory may be incomplete. Counts apply to observed records only.','warn')
+  for(const [label,rows] of [['Running without a result',fleet.filter(c=>c.assessment==='running_unchecked')],
+    ['Other states',fleet.filter(c=>!['healthy','unhealthy','running_unchecked'].includes(c.assessment))],
+    ['Checked',fleet.filter(c=>['healthy','unhealthy'].includes(c.assessment))]]){
+    if(!rows.length)continue
+    const list=section(p,label,rows.length,rows.some(c=>c.assessment==='unhealthy'))
+    for(const c of rows)line(list,c.name,healthText(c),tone(c.assessment))
+  }
+  const monitors=groupBox(root,'Monitoring systems','Last recorded results. Native monitors own notification delivery.')
+  p=monitors
   if(!data.monitors.length)el(p,'p','No monitor evidence · '+data.coverage.monitors.status,'warn')
   for(const m of data.monitors){
     line(p,m.name,m.freshness+' · '+m.age_s+'s',tone(m.freshness))
@@ -332,14 +369,15 @@ function monitoring(p){
     else for(const [i,label] of ['Observed issues','Persistent issues','Unknown results'].entries())line(p,label,counts[i]??'Unknown')
   }
   const timers=data.jobs||data.checks.filter(c=>c.name?.endsWith('.timer')).map(c=>({name:c.name,schedule:c.assessment,last:c.last_trigger,next:c.next_trigger,results:{}}))
-  el(p,'div','Native schedules · '+timers.length,'over')
+  p=groupBox(root,'Scheduled operations · '+timers.length,'Waiting means the timer is armed. The recorded result belongs to the job it triggered.')
+  root.append(monitors)
   if(data.inventory_at)el(p,'small','Schedule sample · '+new Date(data.inventory_at*1000).toLocaleString())
   const rest=el(p,'details')
   el(rest,'summary','Other loaded timers · '+timers.filter(j=>!j.watched&&!j.failed_jobs?.length&&j.issue!=='scheduler failed').length)
   for(const job of timers){
     const priority=job.watched||job.failed_jobs?.length||job.issue==='scheduler failed'
-    const row=el(priority?p:rest,'details');row.open=!!priority
-    el(row,'summary',job.name+' · '+(job.schedule||'unknown')+(job.issue?' · '+job.issue:'')+(job.failed_jobs?.length?' · job error':''),job.failed_jobs?.length?'bad':job.issue?'warn':'')
+    const row=el(priority?p:rest,'details');row.open=!!job.failed_jobs?.length||!!job.issue
+    el(row,'summary',job.name+' · '+(job.schedule||'unknown')+(Object.keys(job.results).length&&!job.failed_jobs?.length?' · '+[...new Set(Object.values(job.results))].join(', '):'')+(job.issue?' · '+job.issue:'')+(job.failed_jobs?.length?' · job error':''),job.failed_jobs?.length?'bad':job.issue?'warn':'')
     line(row,'Scheduler',job.schedule||'Unknown')
     line(row,'Last trigger',job.last||'Unknown')
     line(row,'Next calendar trigger',job.next||'Not reported')
@@ -348,7 +386,7 @@ function monitoring(p){
   }
   p.append(rest)
   el(p,'p','A successful job result does not verify backup contents or restore capability.','muted')
-  el(p,'small','Last recorded results only. Native monitoring owns notifications.')
+
 }
 function coverage(p){
   const all=containersOf(data),links=imported?data.sources?.services||[]:config
@@ -394,6 +432,7 @@ function coverage(p){
   for(const r of [...data.relationships,...data.checks])if(r.relation==='coverage'||r.kind==='coverage')detail(p,'Scope · '+(r.relation?'relationships':'checks'),r)
 }
 
+const mapTrail={items:[],at:-1}
 function topology(p){
   const bar=box(p,'stack'),filter=select(bar,'Evidence',['All evidence','Observed','Declared','Inferred','Native'],draw)
   const focus=select(bar,'Focus',['All nodes','Upstream','Downstream','Both directions'],highlight)
@@ -403,6 +442,53 @@ function topology(p){
   const ridge=document.body.classList.contains('assembly')
   const bindScope=select(ridge?bar:document.createElement("div"),'Bind detail',['Overview','Services','Exact paths'],()=>{branch='';draw()})
   let branch=''
+  const historyBar=box(p,'stack maptrail')
+  historyBar.hidden=!ridge
+  const back=button(historyBar,'← Back',()=>restore(mapTrail.at-1))
+  const forward=button(historyBar,'Forward →',()=>restore(mapTrail.at+1))
+  button(historyBar,'Reset map',()=>{layer.selectedIndex=filter.selectedIndex=grouping.selectedIndex=bindScope.selectedIndex=0;focus.selectedIndex=3;branch='';draw()})
+  const loss=el(historyBar,'small','','warn')
+  let replay=false
+  function buttons(){
+    back.disabled=mapTrail.at<=0
+    forward.disabled=mapTrail.at>=mapTrail.items.length-1
+  }
+  function record(){
+    if(!ridge||replay)return
+    loss.textContent=''
+    const point={branch,controls:[layer,filter,grouping,bindScope,unit,focus].map(c=>c.value),
+      id:node?.isNode()?node.id():null,edge:node?.isEdge()?JSON.stringify([node.source().id(),node.target().id(),node.data('row')]):null}
+    const key=JSON.stringify(point)
+    if(mapTrail.items[mapTrail.at]?.key!==key){
+      mapTrail.items.splice(mapTrail.at+1)
+      mapTrail.items.push({...point,key})
+      if(mapTrail.items.length>40)mapTrail.items.shift()
+      mapTrail.at=mapTrail.items.length-1
+    }
+    viewport();buttons()
+  }
+  function viewport(){
+    if(!ridge||replay||!cy||cy.destroyed()||!mapTrail.items[mapTrail.at])return
+    mapTrail.items[mapTrail.at].camera={zoom:cy.zoom(),pan:{...cy.pan()},w:cy.width(),h:cy.height()}
+  }
+  function restore(index){
+    const state=mapTrail.items[index]
+    if(!state)return
+    replay=true;mapTrail.at=index;loss.textContent=''
+    ;[layer,filter,grouping,bindScope,unit,focus].forEach((c,i)=>{c.value=state.controls[i]})
+    branch=state.branch
+    draw()
+    if(cy){
+      const match=state.id?cy.getElementById(state.id):state.edge?cy.edges().filter(e=>JSON.stringify([e.source().id(),e.target().id(),e.data('row')])===state.edge):null
+      node=match?.length?match[0]:null
+      highlight()
+      const m=state.camera
+      if(m&&m.w===cy.width()&&m.h===cy.height())cy.viewport(m)
+    }
+    if(((state.id||state.edge)&&!node)||(branch&&!cy)||layer.selectedIndex===4&&!unit.value)
+      loss.textContent='Selection missing from this sample. Go back or reset the map.'
+    replay=false;buttons()
+  }
   const crumbs=box(p,'stack crumbs')
   p.restoreBranch=value=>{branch=value;draw()}
   function drill(target){
@@ -419,8 +505,8 @@ function topology(p){
     node=cy.getElementById(pick.value)
     if(drill(node))return
     if(!node.length)node=null
-    else cy.zoom(Math.max(.95,cy.zoom())).center(node)
     highlight()
+    if(node)cy.zoom(Math.max(.95,cy.zoom())).center(node)
   })
   const palette=getComputedStyle(p),color=k=>palette.getPropertyValue('--map-'+k).trim()
   const colors={Observed:color('observed'),Declared:color('declared'),Inferred:color('inferred'),Native:color('native')}
@@ -462,6 +548,7 @@ function topology(p){
     node=null;highlight();frame?.()})
   function highlight(){
     if(!cy)return
+    record()
     info.replaceChildren();cy.elements().removeClass('dim chosen')
     focus.disabled=!node?.isNode()||layer.selectedIndex===1
     pick.selectedIndex=0
@@ -493,7 +580,7 @@ function topology(p){
     if(node.data('type')==='container'){
       const c=containersOf(data).find(c=>c.name===node.data('label'))
       if(c)detail(info,'Container details',facts(c))
-      if(!node.degree())el(info,'small','No links in this view. Other relationships may be unknown.')
+    if(!node.degree())el(info,'small','No links in this view. Other relationships may be unknown.')
     }
     const rows=node.isNode()?node.connectedEdges().intersection(keep):node
     rows.forEach(e=>detail(info,e.data('row').relation+' · '+e.data('row').subject,e.data('row')))
@@ -597,6 +684,7 @@ function topology(p){
         edge(start,via,kind,r);edge(via,view,kind,r);edge(view,target,kind,r)
       }else edge(start,target,kind,r)
     }
+    if(grouped&&branch)scope.textContent=edges.length+' binds here · '+branch.slice(branch.indexOf(':')+1)+' · '+binds.length+' across all services'
     const connected=new Set(edges.flatMap(e=>[e.data.source,e.data.target]))
     const isolated=[...nodes.keys()].filter(k=>!connected.has(k))
     linkTitle.textContent='Relationship list · '+edges.length+' links · '+isolated.length+' isolated'
@@ -622,6 +710,7 @@ function topology(p){
     area.hidden=tools.hidden=limited||!edges.length
     if(area.hidden){
       legend.hidden=true
+      record()
       focus.disabled=pick.disabled=true
       hint.textContent=limited?'Map exceeds the interactive limit. Narrow the discovery scope. Inventory remains available.':
         view===6&&data.coverage.connections?.status==='ok'?'No attached Docker volumes observed. Bind mounts appear under All binds.':
@@ -678,11 +767,13 @@ function topology(p){
     })
     resize.observe(area)
     graph.on('destroy',()=>resize.disconnect())
+    graph.on('pan zoom',viewport)
     cy.on('tap',e=>{if(drill(e.target))return;node=e.target===cy?null:e.target;highlight()})
     highlight()
 
   }
-  draw()
+  if(ridge&&mapTrail.at>=0)restore(mapTrail.at)
+  else draw()
 }
 const config=[
   ['Cinema','Media','M6 4L20 12 6 20Z','https://cinema.example.invalid','cinema'],
@@ -904,7 +995,7 @@ function render(){
     const p=box(el(stage,'article'),'inner')
     el(p,'div','Component  /  '+String(Object.keys(panels).indexOf(name)+1).padStart(2,'0'),'over')
     p.parentElement.dataset.panel=name
-    el(p,'h2',name)
+    el(p,'h2',window.drawAssembly&&name==='Launcher'?'Services':name)
     freshness(p,name)
     if(mode==='Loading'){el(p,'div',null,'spinner-border spinner-border-sm');el(p,'span','  Loading…');continue}
     if(mode==='Empty'){el(p,'p','No records in this sample.','muted');continue}
@@ -912,13 +1003,13 @@ function render(){
     if(name==='Launcher'&&data.sources?.proxy?.status==='partial')el(p,'p','Some routes could not be read. See Coverage.','warn note')
     if(imported?.sources?.kb?.origin&&['Projects','Documents','Tasks'].includes(name))
       el(p,'p',imported.sources.kb.origin,'muted')
-    if(imported && !Object.hasOwn(groups.Infrastructure,name)&&!['Preferences','Shortcuts'].includes(name)){
+    if(imported && !Object.hasOwn(groups.Infrastructure,name)&&!['Preferences','Shortcuts','Latest 24 hours'].includes(name)){
       const key=({Tasks:'tasks',Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
       const src=imported.sources||{}
       if(name==='Tasks'&&src.tasks==null){
         el(p,'p','No shared task document connected. Switch to synthetic mode for disposable edits.','muted');continue
       }
-      if(src[key]==null&&name!=='Launcher'){
+      if(src[key]==null&&name!=='Launcher'&&!(name==='Transmission'&&data.client)){
         el(p,'p',key in src?(data.source_errors?.[key]||'Source unavailable at capture.'):'Source disabled for this capture.','warn note');continue
       }
       if(name==='Documents'&&!Object.keys(docs).length&&!window.drawAssembly){
@@ -931,7 +1022,7 @@ function render(){
       el(p,'p','Incomplete relationship search · inspect Coverage.','warn note')
     if(mode==='Stale')el(p,'p','Historical sample · current state unknown.','warn note')
     if(mode==='Partial')el(p,'p','Incomplete sample · some evidence unavailable.','warn note')
-    try{panels[name](p);if(imported?.live&&(!window.drawAssembly||!['Documents','Preferences','Shortcuts','Tasks'].includes(name)))restorePanel(p,name)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
+    try{panels[name](p);if(imported?.live&&(!window.drawAssembly||!['Documents','Preferences','Launcher','Tasks','Topology','Inventory','Transmission'].includes(name)))restorePanel(p,name)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
   }
 }
 for(const id of ['scenario','size','pair','density'])$('#'+id).onchange=render
@@ -977,7 +1068,7 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
       if(!sample.live||!Number.isFinite(sample.generated)||Math.abs(Date.now()/1000-sample.generated)>90)throw Error()
       latest=sample
       refresh.disabled=false;refresh.textContent='Refresh'
-      if(offline||!imported||document.body.classList.contains('front')||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
+      if(offline||!imported||(document.body.classList.contains('front')&&!window.ridgeEditing)||(!window.ridgeEditing&&!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
         !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
       else { $('header .tag').textContent='View held · Refresh for latest';window.ridgeLatest=latest }
       offline=false;lastContact=new Date().toLocaleString()

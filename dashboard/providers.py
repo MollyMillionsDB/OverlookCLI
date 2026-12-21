@@ -70,12 +70,15 @@ def headlines(url, private=False):
     if channel is None:
         raise ValueError()
     rows = []
-    for item in channel.findall("item")[:30]:
+    for item in channel.findall("item")[:100 if private else 30]:
         title = (item.findtext("title") or "").strip()[:180]
         link = item.findtext("comments") or ""
         if title and not re.search(r"https?://|passkey|magnet:", title, re.I):
             allowed = not private and re.fullmatch(r"https://news\.ycombinator\.com/item\?id=\d+", link)
             row = dict(title=title, url=link if allowed else None)
+            category = (item.findtext("category") or "").strip()
+            if private and re.fullmatch(r"[\w &./+-]{1,48}", category) and not re.search(r"\w{16,}|passkey", category, re.I):
+                row["category"] = category
             if not private:
                 from email.utils import parsedate_to_datetime
                 from urllib.parse import urlsplit

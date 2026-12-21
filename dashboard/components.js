@@ -53,7 +53,7 @@ function freshness(p,name){
     'Host & capacity':['host','checks'],Inventory:['docker','usage'],Network:['interfaces','listeners','connections'],
     Storage:['storage','mounts','connections'],Topology:['relationships','connections','proxy'],
     Launcher:['proxy','docker'],Projects:['kb'],Documents:['kb'],Tasks:['kb'],
-    Transmission:['rpc'],'Hacker News':['news'],TorrentLeech:['tracker'],Attention:['checks','monitors']})[name]||[]
+    Transmission:['rpc'],'Hacker News':['news'],TorrentLeech:['tracker'],'Latest 24 hours':['tracker_day'],Attention:['checks','monitors']})[name]||[]
   const row=box(p,'freshness')
   for(const key of keys){
     const c=data.coverage[key],at=c?.at||data.last_read?.[key]
@@ -62,7 +62,7 @@ function freshness(p,name){
     const tag=el(row,'small',key+' · '+(issue||(at?elapsed(Date.now()/1000-at):'unknown')),issue?'warn':'muted')
     if(at)tag.title=localTime(at)
     if(at&&!issue){
-      const ttl=c?.ttl||({kb:420,proxy:420,news:1020,tracker:1020,rpc:100})[key]||660
+      const ttl=c?.ttl||({kb:420,proxy:420,news:1020,tracker:1020,tracker_day:1020,rpc:100})[key]||660
       Object.assign(tag.dataset,{observed:at,source:key,ttl})
       if(Date.now()/1000-at>ttl){tag.className='warn';tag.textContent+=' · stale'}
     }
@@ -100,7 +100,7 @@ function renderFeed(p,rows,priv){
     const row=box(i<limit?p:more,'headline'),article=!priv&&/^https?:\/\//.test(r.article||'')
     const title=el(row,article?'a':'b',r.title+(mode==='Long data'?long:''))
     if(article){title.href=r.article;title.rel='noopener noreferrer';title.target='_blank'}
-    if(priv)return
+    if(priv){if(r.category)el(row,'small',r.category);return}
     const meta=el(row,'small',[r.published?elapsed((data.generated||data.at)-r.published):'',r.domain,
       r.author,r.category,r.score!=null?r.score+' points':''].filter(Boolean).join(' · '))
     if(r.url&&/^https:\/\//.test(r.url)){

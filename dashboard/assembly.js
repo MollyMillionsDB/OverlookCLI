@@ -4,7 +4,7 @@ const home=$('#home'),search=$('#find input'),results=$('#results'),isLive=$('#r
 let tab='Home'
 /*ridge*/
 const pages={Home:[],Work:['Projects','Tasks'],Infrastructure:Object.keys(groups.Infrastructure),
-  Knowledge:['Documents'],Services:['Launcher','Shortcuts','Transmission'],Settings:['Preferences'],Feeds:['Hacker News','TorrentLeech']}
+  Knowledge:['Documents'],Services:['Launcher'],Client:['Transmission'],Settings:['Preferences'],Feeds:['Hacker News','TorrentLeech','Latest 24 hours']}
 const owner=n=>Object.keys(pages).find(k=>pages[k].includes(n))
 const sample=()=>{
   const d=structuredClone(fixture),now=Math.floor(Date.now()/1000)
@@ -44,6 +44,7 @@ function icon(p,i){
 function go(next,page){
   if(page!=='Projects')selectedProject=''
   message('')
+  rearranging=false;window.ridgeEditing=false
   tab=next;current=page||pages[next][0]||'Overview'
   results.hidden=true;search.value=''
   if(next==='Home'&&window.ridgeLatest?.generated>imported?.generated&&mode!=='Stale')activate(window.ridgeLatest)
@@ -71,17 +72,22 @@ function balance(){
   grid.style.setProperty('--across',Math.ceil(n/rows)||1)
 }
 new ResizeObserver(balance).observe(home)
-panels.Preferences=settings;panels.Shortcuts=shortcuts;panels.Documents=library;panels.Tasks=taskList
+panels.Preferences=settings;panels.Launcher=catalog;panels.Transmission=client;panels.Documents=library;panels.Tasks=taskList
+for(const [key,name] of Object.entries(feeds))panels[key==='tracker'?'TorrentLeech':name]=p=>{
+  const rows=stories(key)
+  if(rows)renderFeed(p,rows,key!=='news')
+  else el(p,'p','Feed unavailable')
+}
 window.showProject=item=>{selectedProject=item.name;jump('Projects')}
-for(const name of Object.keys(pages))if(name!=='Feeds')button($('#tabs'),name,()=>go(name))
+for(const name of Object.keys(pages))if(!['Feeds','Client'].includes(name))button($('#tabs'),name,()=>go(name))
 
 function links(){
   return launcher((data.sources?.services||[]).map(([name,group,url,c,i])=>[name,group,i,url,c]),data)
 }
-function entry(p,r,i){
-  const a=el(p,isLive?'a':'button',null,'shortcut')
+function entry(p,r,i,inCatalog=false){
+  const a=el(p,isLive?'a':inCatalog?'div':'button',null,'shortcut')
   if(isLive){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}
-  else a.onclick=()=>jump('Launcher')
+  else if(!inCatalog)a.onclick=()=>jump('Launcher')
   a.title=isLive?r.name+' · '+r.url:r.name+' · Preview service inventory'
   const host=new URL(r.url).hostname
   const label=r.name.toLowerCase()===host&&!/^[\d.:]+$/.test(host)?host.split('.')[0]:r.name
@@ -90,11 +96,12 @@ function entry(p,r,i){
   const custom=prefs.apps?.[r.url]
   const name=custom?.name||known?.[0]||label.charAt(0).toUpperCase()+label.slice(1)
   const idx=known?.[1]??(isLive?(r.icon??2):i%8)
-  if(custom?.icon)el(a,'span',custom.icon,'glyph g'+i%8).setAttribute('aria-hidden','true')
+  if(/^@\d$/.test(custom?.icon))icon(a,Number(custom.icon[1]))
+  else if(custom?.icon)el(a,'span',custom.icon,'glyph g'+i%8).setAttribute('aria-hidden','true')
   else if(!known&&isLive&&idx===2)el(a,'span',name.slice(0,2).toUpperCase(),'glyph g'+(i%8)).setAttribute('aria-hidden','true')
   else icon(a,idx)
   el(a,'span',name,'appname')
-  if(['failed','dead','unhealthy','restarting'].includes(r.status))el(a,'small',r.status,'bad')
+  if(!inCatalog&&['failed','dead','unhealthy','restarting'].includes(r.status))el(a,'small',r.status,'bad')
 }
 function lookup(){
   results.replaceChildren()
@@ -137,10 +144,19 @@ function card(p,title,target,cls){
   return block
 }
 function servicesCard(p){
-  const b=card(p,'Services','Launcher','apps'),grid=box(b,'appgrid')
-  links().map((r,i)=>({r,i,p:prefs.apps?.[r.url]})).filter(x=>x.p?.show??prefs.auto!==false)
-    .sort((a,b)=>(a.p?.order??a.i)-(b.p?.order??b.i)).forEach(x=>entry(grid,x.r,x.i))
-  if(!grid.children.length)button(b,'Choose shortcuts',()=>jump('Shortcuts'),'footlink')
+  const b=card(p,'Services','Launcher','apps')
+  if(rearranging)return arrange(b)
+  const grid=box(b,'appgrid')
+  const edit=()=>{rearranging=true;window.ridgeEditing=true;render()}
+  for(const x of sortedApps().filter(x=>x.p?.show??prefs.auto!==false)){
+    entry(grid,x.r,x.i)
+    const a=grid.lastElementChild
+    let hold
+    a.onpointerdown=e=>{if(e.button===0)hold=setTimeout(edit,650)}
+    a.onpointerup=a.onpointerleave=a.onpointercancel=a.ondragstart=()=>clearTimeout(hold)
+  }
+  if(grid.children.length)button(b,'Arrange shortcuts',edit,'footlink orderlink')
+  else button(b,'Choose shortcuts',()=>jump('Launcher'),'footlink')
 }
 function meters(p){
   const b=card(p,'System','Host & capacity','system'),s=data.history.at(-1),list=box(b,'readings')
@@ -204,23 +220,23 @@ function checklist(p){
   const b=card(p,'Tasks','Tasks','checklist')
   taskList(b,true)
 }
-function headlines(p,priv=false){
-  const key=priv?'tracker':'news',name=priv?'TorrentLeech':'Hacker News'
+function headlines(p,key){
+  const priv=key!=='news',name=key==='tracker'?'TorrentLeech':feeds[key]
   if(hidden(key))return
-  shown[key]??=prefs.count||5
-  if(priv&&!(key in (data.sources||{})))return
-  const b=card(p,name,name,'stories '+key)
-  const rows=data.sources?.[key]
+  shown[key]??=limit(key)
+  if(!(key in (data.sources||{})))return
+  const b=card(p,priv?'Private RSS · '+feeds[key]:name,name,'stories '+key)
+  const rows=stories(key)
   if(rows){
     const body=box(b,'feedbody')
     function paint(){
       body.replaceChildren()
       for(let i=0;i<Math.min(rows.length,shown[key]);i+=5)renderFeed(body,rows.slice(i,Math.min(shown[key],i+5)),priv)
-      if(!rows.length)el(body,'small','No headlines')
+      if(!rows.length)el(body,'small',data.sources[key].length?'No unique entries match these filters':'No headlines')
       const controls=box(body,'feedbuttons')
       const change=n=>{shown[key]=n;paint();body.querySelector('button')?.focus({preventScroll:true})}
       if(rows.length>shown[key])button(controls,'Show '+Math.min(rows.length-shown[key],5)+' more',()=>change(shown[key]+5),'footlink')
-      if(shown[key]>(prefs.count||5))button(controls,'Show fewer',()=>{change(prefs.count||5);b.scrollIntoView({block:'nearest'})},'footlink')
+      if(shown[key]>(limit(key)))button(controls,'Show fewer',()=>{change(limit(key));b.scrollIntoView({block:'nearest'})},'footlink')
     }
     paint()
   }
@@ -239,10 +255,16 @@ function draw(){
     banner(heading)
     meters(hero);servicesCard(grid)
     const bottom=box(grid,'spread'),workcol=box(bottom,'workcol'),feedcol=box(bottom,'feedcol'),ops=box(bottom,'ops')
-    if(!hidden('projects'))projectsCard(workcol)
-    if(!hidden('tasks'))checklist(workcol)
-    headlines(feedcol);headlines(feedcol,true)
-    if(!hidden('downloads'))downloads(ops)
+    if(!hidden('projects')&&'kb' in (data.sources||{}))projectsCard(workcol)
+    const pinned=(prefs.pins||data.sources?.priority||[]).map(id=>data.sources?.kb?.items?.find(n=>n.name.startsWith(id+' '))).filter(n=>n&&(n.status!=='in-progress'||hidden('projects')))
+    if(pinned.length){
+      const notes=card(workcol,'Priority documents','Documents','projects')
+      for(const n of pinned)button(notes,n.name,()=>openNote(n.name),'project')
+    }
+    if(!hidden('tasks')&&'tasks' in (data.sources||{}))checklist(workcol)
+    headlines(feedcol,'news')
+    if(!hidden('downloads')&&'rpc' in (data.sources||{}))downloads(ops)
+    for(const key of ['tracker','tracker_day'])headlines(ops,key)
     for(const column of [...bottom.children])if(!column.children.length)column.remove()
     bottom.dataset.columns=bottom.children.length
   }
@@ -263,15 +285,16 @@ apply.onclick=()=>$('.tools button.active')?.click()
 new MutationObserver(status).observe($('header'),{subtree:true,childList:true,characterData:true})
 window.drawAssembly=()=>{
   const front=tab==='Home'
+  document.title='Overlook · '+(front?'Home':current==='Launcher'?'Services':current)
   document.body.dataset.layout='ridge'
   document.body.classList.toggle('front',front)
   
   for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-pressed',b.textContent===tab)
-  const sub=$('#subnav');sub.replaceChildren();sub.hidden=front
+  const sub=$('#subnav');sub.replaceChildren();sub.hidden=front||pages[tab].length<2
   home.hidden=!front
   if(!front)for(const n of pages[tab]){
-    if(n==='TorrentLeech'&&!('tracker' in (data.sources||{})))continue
-    const b=button(sub,n,()=>{selectedProject='';jump(n)});b.setAttribute('aria-pressed',n===current)
+    if(tab==='Feeds'&&!(({ 'Hacker News':'news',TorrentLeech:'tracker','Latest 24 hours':'tracker_day'})[n] in data.sources))continue
+    const b=button(sub,n==='TorrentLeech'?'Latest 100':n,()=>{selectedProject='';jump(n)});b.setAttribute('aria-pressed',n===current)
   }
   status()
   if(front){
@@ -291,7 +314,7 @@ document.addEventListener('click',e=>{
 window.ridgeProject=()=>selectedProject
 window.projectView=project
 window.clearProject=()=>{selectedProject='';jump('Projects')}
-if(isLive){loadPrefs();setInterval(()=>{if(tab==='Home'&&!document.hidden)loadPrefs()},30000)}
+if(isLive){loadPrefs();setInterval(()=>{if(tab==='Home'&&!rearranging&&!document.hidden)loadPrefs()},30000)}
 if(!isLive&&!captured)activate(sample())
 else if(imported)render()
 else{status();el(home,'p','Waiting for the first observation…')}

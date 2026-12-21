@@ -238,3 +238,30 @@
 #tabs{flex-wrap:wrap}
 @media(max-width:980px){.spread[data-columns="2"] .feedcol{grid-area:auto}}
 @media(max-width:650px){.prefrow{grid-template-columns:1fr 85px}.prefrow label,.prefrow input:nth-child(2){grid-column:1/-1}.assembly .compactTransfer{display:block}.compactTransfer small{display:block}#tabs{gap:7px;font-size:12px}}
+
+.assembly .ridgegroup,.serviceCard,.arrange{border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2vw,24px);margin:18px 0;background:#fafaf4;min-width:0}
+.assembly .ridgegroup h3{font:500 23px/1.2 Georgia,serif;color:var(--ink);margin:0 0 12px;border-left:4px solid var(--mint);padding-left:12px}
+.assembly .ridgegroup .over{font:600 16px/1.3 system-ui;text-transform:none;letter-spacing:normal;color:var(--ink);margin:20px 0 8px}
+.assembly .ridgegroup p,.serviceCard p{font-size:14px;margin:6px 0 12px}
+.assembly .ridgegroup details,.assembly .ridgegroup summary{overflow-wrap:anywhere}
+.assembly .ridgegroup>.grid{margin:12px 0}
+.assembly .catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));align-items:start;gap:14px;margin:16px 0}
+.assembly .serviceCard{margin:0;padding:16px;overflow-wrap:anywhere}
+.assembly .serviceCard .shortcut{display:flex;align-items:center;gap:12px;font-weight:650;font-size:17px;margin-bottom:12px}
+.assembly .serviceCard .appname{white-space:normal;overflow-wrap:anywhere}
+.assembly .field{display:grid;gap:4px;font-size:14px;margin:10px 0;min-width:0}
+.assembly .field input{width:100%;min-width:0}
+.assembly .icons{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+.assembly .icons button{padding:4px;background:none}
+.assembly .icons [aria-pressed=true],.assembly .drop{outline:2px solid var(--mint)}
+.assembly .icons .glyph{width:30px;height:30px}
+.assembly .client{display:block;width:100%;height:75vh;border:1px solid var(--line);border-radius:10px}
+.assembly .maptrail{margin:10px 0;flex-wrap:wrap}
+.assembly .pinlist button{margin:4px;white-space:normal}
+.assembly .pinlist .stack{margin:8px 0}
+#home .orderlink{display:block;margin:4px auto 0;color:var(--mint);font-size:12px}
+#home .arrange button{background:var(--raised);border:1px solid var(--line);padding:6px 8px;border-radius:8px;overflow-wrap:anywhere}
+#home .arrange .movable>button{cursor:grab;max-width:100%;user-select:none}
+#home .arrange .moving{background:var(--raised)}
+#home .arrange .appgrid{margin:12px 0}
+.assembly #subnav[hidden]{display:none}

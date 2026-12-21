@@ -26,15 +26,24 @@ def private(path, limit):
 
 
 def preferences(value):
-    if not isinstance(value, dict) or set(value) - {"hidden", "light", "apps", "auto", "count", "pins"}:
+    if not isinstance(value, dict) or set(value) - {"hidden", "light", "apps", "auto", "count", "pins", "feeds"}:
         raise ValueError()
     if value.get("light", "Auto") not in ("Auto", "Day", "Dawn", "Sunset", "Night"):
         raise ValueError()
     if type(value.get("auto", True)) is not bool or value.get("count", 5) not in (3, 5, 8):
         raise ValueError()
     if not isinstance(value.get("hidden", []), list) or set(value.get("hidden", [])) - {
-            "projects", "tasks", "news", "tracker", "downloads"}:
+            "projects", "tasks", "news", "tracker", "tracker_day", "downloads"}:
         raise ValueError()
+    feeds = value.get("feeds", {})
+    if not isinstance(feeds, dict) or set(feeds) - {"news", "tracker", "tracker_day"}:
+        raise ValueError()
+    for rules in feeds.values():
+        if (not isinstance(rules, dict) or set(rules) - {"limit", "include", "exclude", "category"}
+                or rules.get("limit", 5) not in (3, 5, 8)
+                or any(not isinstance(s, str) or not s.isprintable() or len(s) > 100
+                       for k, s in rules.items() if k != "limit")):
+            raise ValueError()
     pins = value.get("pins", [])
     if not isinstance(pins, list) or len(pins) > 30 or any(not re.fullmatch(r"\d\d\.\d\d", x) for x in pins):
         raise ValueError()
@@ -42,11 +51,13 @@ def preferences(value):
     if not isinstance(apps, dict) or len(apps) > 128:
         raise ValueError()
     for key, row in apps.items():
-        if not re.fullmatch(r"https?://[^\s?#@]{1,512}", key) or set(row) != {"show", "name", "icon", "order"}:
+        if not re.fullmatch(r"https?://[^\s?#@]{1,512}", key) or not isinstance(row, dict) or set(row) - {"category"} != {"show", "name", "icon", "order"}:
             raise ValueError()
         if (type(row["show"]) is not bool or type(row["order"]) is not int or not 0 <= row["order"] <= 999
                 or any(not isinstance(row[k], str) or not row[k].isprintable() or len(row[k]) > n
-                       for k, n in (("name", 64), ("icon", 8)))):
+                       for k, n in (("name", 64), ("icon", 8)))
+                or not isinstance(row.get("category", ""), str) or len(row.get("category", "")) > 40
+                or not row.get("category", "").isprintable()):
             raise ValueError()
     return value
 
