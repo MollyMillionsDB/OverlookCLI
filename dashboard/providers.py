@@ -36,7 +36,7 @@ def request(url, body=None, headers=None):
 
 def rpc(url, auth=None):
     fields = ["name", "percentDone", "rateDownload", "rateUpload", "uploadRatio", "status"]
-    body = json.dumps(dict(method="torrent-get", arguments=dict(fields=fields)))
+    body = json.dumps(dict(method="torrent-get", arguments=dict(fields=fields+["error"])))
     headers = {"Content-Type": "application/json"}
     if auth:
         headers["Authorization"] = "Basic "+base64.b64encode(auth.encode()).decode()
@@ -57,6 +57,8 @@ def rpc(url, auth=None):
         if not isinstance(row["name"], str) or any(type(row[k]) not in (int, float) for k in fields[1:]):
             raise ValueError()
         clean.append({k: row[k] for k in fields})
+        if type(row.get("error")) is int:
+            clean[-1]["error"] = row["error"]
     return dict(result="success", arguments=dict(torrents=clean))
 
 
@@ -78,6 +80,10 @@ def headlines(url, private=False):
                 from email.utils import parsedate_to_datetime
                 from urllib.parse import urlsplit
                 article = item.findtext("link") or ""
+                for key, unit in (("score", "points?"), ("comments", "comments?")):
+                    match = re.search(r"\b(\d{1,8})\s+" + unit + r"\b", item.findtext("description") or "", re.I)
+                    if match:
+                        row[key] = int(match[1])
                 try:
                     parsed = urlsplit(article)
                     if (parsed.scheme in ("https", "http") and parsed.hostname and not parsed.username

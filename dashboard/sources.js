@@ -11,11 +11,11 @@ function launcher(config, sample) {
 function transfers(rpc) {
   if(rpc.result!=='success'||!Array.isArray(rpc.arguments.torrents)||rpc.arguments.torrents.length>4096)
     throw Error('Unavailable')
-  return rpc.arguments.torrents.map(({name,percentDone,rateDownload,rateUpload,uploadRatio,status})=>{
+  return rpc.arguments.torrents.map(({name,percentDone,rateDownload,rateUpload,uploadRatio,status,error})=>{
     if(typeof name!=='string'||![percentDone,rateDownload,rateUpload,uploadRatio,status].every(Number.isFinite)
        ||percentDone<0||percentDone>1||rateDownload<0||rateUpload<0) throw Error('Invalid transfer')
     return {name:name.slice(0,200),progress:100*percentDone,down:rateDownload,up:rateUpload,
-            ratio:uploadRatio<0?null:uploadRatio,active:[4,6].includes(status)}
+            ratio:uploadRatio<0?null:uploadRatio,status,error:typeof error==="number"&&error>0,active:[4,6].includes(status)}
   })
 }
 function feed(xml, privateFeed) {

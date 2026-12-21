@@ -83,7 +83,14 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
   tests cover missing samples, alias policy and manual and automatic recovery.
 - 9J.31 sustained lab review completed. Owner approved branching for
   comparison. Preserve the baseline on freeze/9j31 at 039e57d.
-- 9K compare Atlas and Ridge on assembly/9k-comparison. Run both against
-  one temporary session before choosing a Home. Shared detail panels,
-  including topology, remain at the lab design. Consider expandable path
-  groups in a separate pass. Production acceptance remains open.
+- 9K owner selected Ridge. Comparison retained on assembly/9k-comparison
+  at 6a33578. The component lab remains independently runnable.
+- 9L.1–8 Ridge preview on assembly/ridge. Shell, navigation corrections,
+  local clock, balanced shortcuts, separated Home sections, transfer
+  prioritization, project selection, light detail panels and grouped
+  bind exploration. See dashboard/README.md for scope and limitations.
+- 9L.9 pending live review of the revised assembly. Next verify actual
+  label wrapping, project filters, graph expansion and freshness.
+- 9M code, security and performance review before 9N production approval.
+  Keep scheduling and notifications unchanged. Retained alert transitions
+  need historical evidence in step 10.

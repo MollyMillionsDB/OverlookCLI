@@ -38,7 +38,7 @@ function restorePanel(panel,name){
   if(graph&&m&&graph.width()===m.width&&graph.height()===m.height&&graph.nodes().map(n=>n.id()).join('\n')===m.ids)
     graph.viewport({zoom:m.zoom,pan:m.pan})
 }
-const localTime=at=>new Date(at*1000).toLocaleString()
+const localTime=at=>new Date(at*1000).toLocaleString('sv-SE')
 function elapsed(seconds){
   if(seconds<0)return 'Clock mismatch'
   if(seconds<60)return 'Just now'

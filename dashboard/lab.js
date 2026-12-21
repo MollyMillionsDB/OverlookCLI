@@ -174,11 +174,12 @@ function chart(p){
       for(const point of second[0].data)point.y=samples.get(point.x)??null
     }
     const canvas=el(area,'canvas');canvas.role='img';canvas.ariaLabel=caption.textContent
-    plot=new Chart(canvas,{type:'line',data:{datasets:[{label:metric+' %',data:points,borderColor:'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0},...second]},
+    const light=document.body.classList.contains('assembly')
+    plot=new Chart(canvas,{type:'line',data:{datasets:[{label:metric+' %',data:points,borderColor:light?'#15725e':'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0},...second]},
       options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'nearest',axis:'x'},
-        plugins:{legend:{display:!!second.length,labels:{color:'#c6d5e4'}},tooltip:{callbacks:{title:items=>clock(items[0].parsed.x)}}},
-        scales:{x:{type:'linear',min:rows[0].at,max:end,ticks:{callback:clock,maxTicksLimit:6,color:'#aabfd1'}},
-          y:{min:0,max:field.includes('psi')?Math.max(1,...values):100,ticks:{color:'#aabfd1',callback:x=>x+'%'},grid:{color:'#304153'}}}}})
+        plugins:{legend:{display:!!second.length,labels:{color:light?'#334a42':'#c6d5e4'}},tooltip:{callbacks:{title:items=>clock(items[0].parsed.x)}}},
+        scales:{x:{type:'linear',min:rows[0].at,max:end,ticks:{callback:clock,maxTicksLimit:6,color:light?'#455b52':'#aabfd1'}},
+          y:{min:0,max:field.includes('psi')?Math.max(1,...values):100,ticks:{color:light?'#455b52':'#aabfd1',callback:x=>x+'%'},grid:{color:light?'#d6ddd4':'#304153'}}}}})
     charts.push(plot)
     const table=section(area.parentElement,'Sample values',rows.length)
     table.className='bounded'
@@ -397,11 +398,24 @@ function topology(p){
   const bar=box(p,'stack'),filter=select(bar,'Evidence',['All evidence','Observed','Declared','Inferred','Native'],draw)
   const focus=select(bar,'Focus',['All nodes','Upstream','Downstream','Both directions'],highlight)
   focus.selectedIndex=3
-  const grouping=select(bar,'Group containers',['Containers','Compose projects'],draw)
+  const grouping=select(bar,'Group containers',['Containers','Compose projects'],()=>{branch='';draw()})
   const layer=select(bar,'Topology view',['Selected storage','Network membership','Published ports','All binds','Native units','Proxy routes','Docker volumes'],draw)
+  const ridge=document.body.classList.contains('assembly')
+  const bindScope=select(ridge?bar:document.createElement("div"),'Bind detail',['Overview','Services','Exact paths'],()=>{branch='';draw()})
+  let branch=''
+  function drill(target){
+    if(!ridge||layer.selectedIndex!==3||!target?.isNode?.()||bindScope.selectedIndex===2)return false
+    const type=target.data('type')
+    if(type==='set'){bindScope.selectedIndex=1;branch=''}
+    else if(['container','project','folder'].includes(type)){branch=target.id();bindScope.selectedIndex=2}
+    else return false
+    draw()
+    return true
+  }
   const unit=select(bar,'Native unit',Array.from(new Set(data.checks.filter(r=>r.kind==='unit').map(c=>c.name).concat((data.connections||[]).filter(r=>r.unit).map(r=>r.unit)))).sort(),draw)
   const pick=select(bar,'Select node',['Select a node…'],()=>{
     node=cy.getElementById(pick.value)
+    if(drill(node))return
     if(!node.length)node=null
     else cy.zoom(Math.max(.95,cy.zoom())).center(node)
     highlight()
@@ -441,7 +455,9 @@ function topology(p){
     cy.fit(subset,38)
     if(cy.zoom()<.85)cy.zoom(.85).center(node)
   })
-  button(tools,'Clear',()=>{node=null;highlight();frame?.()})
+  button(tools,'Clear',()=>{
+    if(layer.selectedIndex===3&&ridge){branch='';bindScope.selectedIndex=0;draw();return}
+    node=null;highlight();frame?.()})
   function highlight(){
     if(!cy)return
     info.replaceChildren();cy.elements().removeClass('dim chosen')
@@ -498,6 +514,24 @@ function topology(p){
     function edge(source,target,kind,row){edges.push({data:{source,target,kind,row,color:colors[kind]}})}
     const view=layer.selectedIndex
     unit.hidden=view!==4
+    bindScope.hidden=!ridge||view!==3
+    if(view!==3){branch='';bindScope.selectedIndex=0}
+    const grouped=ridge&&view===3
+    const depth=bindScope.selectedIndex
+    const binds=grouped?(data.connections||[]).filter(r=>r.kind==='bind'):[]
+    const folder=path=>path.split('/').filter(Boolean)
+    const roots=new Map()
+    for(const r of binds){
+      const parts=folder(r.resource)
+      if(!roots.has(parts[0]))roots.set(parts[0],parts.slice(0,-1))
+      const common=roots.get(parts[0])
+      while(common.length&&common.some((v,i)=>parts[i]!==v||i>=parts.length-1))common.pop()
+    }
+    const groupPath=path=>{
+      const parts=folder(path),prefix=roots.get(parts[0])
+      return '/'+(prefix?.length?prefix:parts.slice(0,1)).join('/')
+    }
+    const groupsByPair=new Map()
     filter.hidden=view!==0
     grouping.hidden=view===4
     legend.hidden=view!==0
@@ -509,14 +543,32 @@ function topology(p){
       'Attached volumes → containers · detached volumes excluded'
     ][view]
     listing.replaceChildren()
-    if(view!==4)for(const c of containersOf(data))id('container',c.name)
+    if(grouped){
+      scope.textContent='Declared binds · '+binds.length+' total · '+(branch?'Showing '+branch.slice(branch.indexOf(':')+1)+' · Clear for overview':depth===2?'Exact paths':'Select Docker services, a folder or service to expand. Folders group paths only.')
+      grouping.hidden=depth===0
+    }
+    if(view!==4&&!grouped)for(const c of containersOf(data))id('container',c.name)
     if(view===4&&unit.value)id('unit',unit.value)
     for(const r of data.connections||[]){
       const row={...r,relation:r.kind,subject:r.container||r.unit}
       if(view===1&&r.kind==='network')edge(id('network',r.resource),id('container',r.container),'Observed',row)
       if(view===2&&r.kind==='published')edge(id('container',r.container),id('endpoint',endpoint(r.address,r.port)+'/'+r.resource.split('/')[1]),'Observed',row)
       if(view===6&&r.kind==='volume')edge(id('volume',r.resource),id('container',r.container),'Declared',row)
-      if(view===3&&r.kind==='bind')edge(id('path',r.resource),id('container',r.container),'Declared',row)
+      if(view===3&&r.kind==='bind'){
+        if(!grouped){edge(id('path',r.resource),id('container',r.container),'Declared',row);continue}
+        const root=groupPath(r.resource)
+        const project=grouping.selectedIndex&&data.docker.find(c=>c.name===r.container)?.project
+        if(branch&&branch!=='folder:'+root&&branch!=='container:'+r.container&&branch!=='project:'+project)continue
+        const target=depth?id('container',r.container):id('set','Docker services')
+        if(depth===2){edge(id('path',r.resource),target,'Declared',row);continue}
+        const source=id('folder',root),key=JSON.stringify([source,target])
+        if(!groupsByPair.has(key)){
+          const summary={relation:'Grouped declarations',subject:nodes.get(target).data.label,paths:[]}
+          groupsByPair.set(key,summary)
+          edge(source,target,'Declared',summary)
+        }
+        groupsByPair.get(key).paths.push(r.container+' · '+r.resource+' → '+r.destination+(r.readonly?' ro':' rw'))
+      }
       if(view===4&&r.unit&&(r.unit===unit.value||r.resource===unit.value)){
         const pair=[id('unit',r.resource),id('unit',r.unit)]
         if(r.kind==='Triggers')pair.reverse()
@@ -586,12 +638,13 @@ function topology(p){
       style:[
         {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':15,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
         {selector:'node[type="url"]',style:{width:246,'text-max-width':232,'background-color':color('path')}},
+        {selector:'node[type="folder"]',style:{width:156,'text-max-width':150,'background-color':color('path')}},
         {selector:'node[type="path"]',style:{'background-color':color('path')}},
         {selector:'node[type="unit"]',style:{'background-color':color('unit')}},
         {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':view===1?'none':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
         {selector:'edge[kind="Inferred"]',style:{'line-style':'dashed'}},
         {selector:'.dim',style:{opacity:.12}},{selector:'node.chosen',style:{'border-color':'white','border-width':4}},{selector:'edge.chosen',style:{width:5,'line-color':'white','target-arrow-color':'white'}}],
-      layout:{name:view===5&&edges.length?'preset':view===0||view===4?'breadthfirst':'grid',directed:view!==1,padding:28,spacingFactor:1.04}})
+      layout:{name:view===5&&edges.length?'preset':view===0||view===4||grouped?'breadthfirst':'grid',directed:view!==1,padding:28,spacingFactor:1.04}})
     graphs.push(cy)
     const graph=cy
     frame=()=>{
@@ -616,7 +669,7 @@ function topology(p){
     })
     resize.observe(area)
     graph.on('destroy',()=>resize.disconnect())
-    cy.on('tap',e=>{node=e.target===cy?null:e.target;highlight()})
+    cy.on('tap',e=>{if(drill(e.target))return;node=e.target===cy?null:e.target;highlight()})
     highlight()
 
   }
@@ -666,10 +719,10 @@ function transferPanel(p){
   const s=select(box(p,'stack'),'Order',['Active','Best ratio','Lowest ratio'],draw),list=box(p)
   function draw(){
     list.replaceChildren()
-    const sorted=s.selectedIndex?rows.filter(r=>r.ratio!=null).sort((a,b)=>(a.ratio-b.ratio)*(s.selectedIndex===1?-1:1)):rows.filter(r=>r.active)
+    const sorted=s.selectedIndex?rows.filter(r=>r.ratio!=null).sort((a,b)=>(a.ratio-b.ratio)*(s.selectedIndex===1?-1:1)):rows.filter(r=>r.active||r.error||r.status===2).sort((a,b)=>Number(b.error)-Number(a.error)||b.down-a.down||b.up-a.up)
     if(!sorted.length)el(list,'p','No matching transfers','muted')
-    for(const r of sorted.slice(0,5)){
-      line(list,r.name,Math.round(r.progress)+'%','accent');meter(list,r.progress)
+    for(const r of sorted.slice(0,document.body.classList.contains('assembly')?sorted.length:5)){
+      line(list,r.name,(r.error?'Error · ':r.status===2?'Verifying · ':'')+Math.round(r.progress)+'%',r.error?'bad':'accent');meter(list,r.progress)
       el(list,'small','↓ '+(r.down/1048576).toFixed(1)+' MiB/s   ↑ '+(r.up/1024).toFixed(0)+' KiB/s   ·   Ratio '+(r.ratio??'—'))
     }
   }draw()
@@ -696,6 +749,7 @@ function work(p){
       el(list,'small',rows.length+' of '+items.length+' status-tagged notes · '+kb.skipped+' skipped during collection')
       for(const row of rows){
         if(kb.docs?.[row.name])detail(list,row.name+' · '+row.status,{topic:row.home,excerpt:kb.docs[row.name]})
+        else if(document.body.classList.contains('assembly'))detail(list,row.name,{topic:row.home,status:row.status,...(row.activity?{activity:row.activity}:{}),excerpt:'Only the index entry is available. No section selected for this note.'})
         else line(list,row.name,row.home+' · '+row.status)
       }
       if(!rows.length)el(list,'p','No matching projects.')

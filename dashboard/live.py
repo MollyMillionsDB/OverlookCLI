@@ -194,6 +194,10 @@ class State:
                 if status.get("at") and now-status["at"] > ttl:
                     status["status"] = "stale"
         routes = (data["sources"].get("proxy") or {}).get("routes", [])
+        priority = self.config.get("project_priority", [])
+        if isinstance(priority, list):
+            data["sources"]["priority"] = [s for s in priority[:50] if isinstance(s, str)
+                                           and re.fullmatch(r"\d{2}\.\d{2}", s)]
         data["sources"]["services"] = launcher(self.config, routes, data["docker"])
         data["jobs"] = jobs(data, now)
         data["generated"] = now

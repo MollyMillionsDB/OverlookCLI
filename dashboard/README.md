@@ -314,22 +314,37 @@ dense map and held filter across refresh. Leave the same lab running for at
 least 15 minutes. Compare both series and inspect timestamps across inventory
 updates. Use the isolated browser test for connection loss and recovery.
 
-## 9K Home comparison
+## 9L Ridge preview
 
-Keep freeze/9j31 as the reference. On assembly/9k-comparison the normal
-build also writes Overlook-Compare.html. Open that file locally for
-synthetic data. The live lab opts in with the private JSON setting
-`"assembly": true`. The default remains the component lab. Use the same
-rc7 installation and temporary tunnel. No deployment or scheduling change.
+The owner selected Ridge after 9K. Keep the comparison at 6a33578 and
+the lab at 039e57d. Build as above. Overlook-Compare.html now opens the
+Ridge synthetic demo. Overlook-Lab.html remains the regression lab.
+Enable Ridge for a temporary session with `"assembly": true` in the
+private launcher. Use the existing rc7 CLI. No persistent deployment.
 
-Switch Atlas and Ridge in the header. Compare finding an alert, opening
-a service, locating an active project, and scanning a feed on the same
-sample. Press / to search services and documents. The offline demo
-previews service shortcuts. Live shortcuts navigate to configured sites.
-Both layouts share detail views and read-only tasks. The illustrated
-time is the sample time. Check narrow widths, unavailable sources and
-held views. Use Refresh to apply the latest observations.
+- Home uses local browser time and four time-of-day palettes. Observation
+  times are separate. A held or disconnected view needs attention even
+  when the clock is moving. Root disk excludes remote filesystems.
+- Services use configured links and permitted proxy candidates. Display
+  labels shorten hostnames, with local pictograms and initials as fallback.
+  Check the destination on hover. A shortcut does not confirm availability.
+  Use route overrides for titles, aliases and known backend associations.
+- Home projects are in progress. Optional private `project_priority` is an
+  ordered list of up to 50 topic numbers such as `["42.12"]`. Then sort by
+  optional explicit `last_activity` (YYYY-MM-DD), excerpt availability and
+  index order. No Git timestamp inference. Only configured sections can
+  be read. Other items show index metadata. Search accepts 4212 or 42.12.
+  Keep the source checklist current when closing work. No dashboard writes.
+- Transmission prioritizes reported errors, downloading, checking and
+  uploading. Idle seeds contribute to counts. Rates describe the sample.
+  Feed metadata is optional. Private feeds never expose source links.
+- Infrastructure → Topology → All binds groups declarations by shared
+  directory. Select Docker services for consumers, a folder or service
+  for exact paths, Clear to return. Exact paths also opens the flat view.
+  Grouping is visual only. It never asserts a parent directory was bound.
+  The native units view remains separate. Check scope after refresh.
 
-Run `node dashboard/assembly.cjs` after the existing browser suite using
-the same browser environment. It exercises a synthetic local file and
-intercepted loopback responses. Never upload live screenshots or state.
+Run `node dashboard/assembly.cjs` after the browser suite with the same
+environment. It uses synthetic samples and intercepted loopback responses.
+Review real labels, transfers, timer evidence, selected projects and bind
+expansion in one private session. Never upload live screenshots or state.

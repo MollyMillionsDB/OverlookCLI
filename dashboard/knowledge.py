@@ -82,6 +82,14 @@ def knowledge(root, areas, sections, reader=read_note):
             if not re.fullmatch(r"[a-z-]{0,32}", status):
                 status = ""
             items.append(dict(name=name, home=parts[1], status=status))
+            # Opt-in project activity only. Bulk Git edits are not work signals.
+            activity = fields.get("last_activity", "")
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", activity):
+                from datetime import date
+                try:
+                    items[-1]["activity"] = date.fromisoformat(activity).isoformat()
+                except ValueError:
+                    pass
             section = sections.get(name[:5])
             if section and len(docs) < 12:
                 match = re.search(r"^## "+re.escape(section)+r"\r?\n(.*?)(?=^#{1,2} |\Z)", text, re.M | re.S)
