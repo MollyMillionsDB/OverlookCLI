@@ -11,7 +11,7 @@ function rememberPanels(){
     const map=graph&&{zoom:graph.zoom(),pan:{...graph.pan()},width:graph.width(),height:graph.height(),
       ids:graph.nodes().map(n=>n.id()).join('\n')}
     const details=new Map([...panel.querySelectorAll('details')].map(d=>[d.firstElementChild?.textContent,d.open]))
-    views.set(panel.dataset.panel,{controls,details,map,scroll:panel.querySelector('.bounded')?.scrollTop})
+    views.set(panel.dataset.panel,{branch:panel.querySelector(".inner")?.dataset.branch,controls,details,map,scroll:panel.querySelector('.bounded')?.scrollTop})
   }
 }
 function restorePanel(panel,name){
@@ -28,6 +28,7 @@ function restorePanel(panel,name){
     if(input.options)input.onchange?.()
     else input.oninput?.()
   }
+  if(view.branch&&panel.restoreBranch)panel.restoreBranch(view.branch)
   for(const d of panel.querySelectorAll('details')){
     const key=d.firstElementChild?.textContent
     if(view.details.has(key))d.open=view.details.get(key)

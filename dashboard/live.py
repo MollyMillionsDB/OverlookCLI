@@ -15,6 +15,7 @@ from overlook.collectors.checks import pressure
 from overlook.core import Failure
 from overlook.routes import inventory
 from .build import build
+from .ridge import Conflict, Library, Store
 from .git_source import sync
 from .providers import rpc, headlines
 from .review import bounded, services
@@ -113,6 +114,7 @@ def jobs(data, now):
 
 class State:
     def __init__(self, config, db):
+        self.library = Library(config, Path.cwd()/"mirror")
         self.config, self.db = config, db
         self.data = {k: [] for k in FIELDS}
         self.data["storage"] = []
@@ -170,6 +172,11 @@ class State:
 
         if c.get("repository"):
             source("kb", 300, 75, lambda: sync(Path.cwd()/"mirror", c))
+            self.library.publish(src.get("kb"))
+            if c.get("assembly"):
+                data.update(notes=c.get("read_notes") is True, taskName=c.get("task_document"),
+                            writable=c.get("task_writer") is True and bool(c.get("task_path"))
+                            and (Path.home()/".config/overlook/task-token").is_file())
             if c.get("task_document"):
                 doc = (src.get("kb") or {}).get("docs", {}).get(c["task_document"])
                 src["tasks"] = None if doc is None else "\n".join(
@@ -204,10 +211,37 @@ class State:
         return json.dumps(data, allow_nan=False).encode()
 
 
-def handler(token, page, cache):
+def handler(token, page, cache, store=None, library=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
+
+        def do_POST(self):
+            host = self.headers.get("Host")
+            if (host not in ("127.0.0.1:8765", "localhost:8765")
+                    or self.headers.get("Origin") != "http://"+host
+                    or self.headers.get("Content-Type") != "application/json"
+                    or self.headers.get("X-Ridge") != "1" or "Transfer-Encoding" in self.headers):
+                return self.send_error(403)
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size <= 24576:
+                    return self.send_error(413)
+                req = json.loads(self.rfile.read(size))
+                prefix = "/"+token+"/"
+                if store and self.path == prefix+"preferences":
+                    result = store.save(req) if req else store.read()
+                elif library and self.path in (prefix+"note", prefix+"task"):
+                    result = library.access(req, self.path == prefix+"task")
+                else:
+                    return self.send_error(404)
+            except Conflict:
+                return self.send_error(409)
+            except PermissionError:
+                return self.send_error(403)
+            except Exception:
+                return self.send_error(400)
+            self.reply(json.dumps(result).encode(), "application/json")
 
         def do_GET(self):
             if self.headers.get("Host") not in ("127.0.0.1:8765", "localhost:8765"):
@@ -220,6 +254,9 @@ def handler(token, page, cache):
                 return self.send_error(404)
             if not body:
                 return self.send_error(503)
+            self.reply(body, mime)
+
+        def reply(self, body, mime):
             self.send_response(200)
             self.send_header("Content-Type", mime+"; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -259,6 +296,8 @@ def main():
     if not re.fullmatch("[a-f0-9]{32}", token):
         raise ValueError()
     config = json.loads(sys.argv[2])
+    config.pop("task_writer", None)
+    config.pop("task_path", None)
     extra = Path.home()/".config/overlook/review.json"
     if extra.exists():
         info = extra.stat()
@@ -268,10 +307,11 @@ def main():
         config.update(json.loads(extra.read_text()))
     cache, events = [None], queue.Queue(maxsize=32)
     html = build(assembly=config.get("assembly") is True).replace("connect-src 'none'", "connect-src 'self'").encode()
-    with Server(("127.0.0.1", 8765), handler(token, html, cache)) as server:
+    state = State(config, sqlite3.connect("history.sqlite"))
+    store = Store(Path.home()/".local/state/overlook") if config.get("assembly") else None
+    with Server(("127.0.0.1", 8765), handler(token, html, cache, store, state.library if store else None)) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Thread(target=pump, args=(events,), daemon=True).start()
-        state = State(config, sqlite3.connect("history.sqlite"))
         ready = False
         while True:
             item = events.get()
@@ -280,6 +320,8 @@ def main():
             state.ingest(*item)
             cache[0] = state.export(int(time.time()))
             if cache[0] and events.empty():
+                if state.library.pending and not state.due.get("task_sync") == state.library.pending:
+                    state.due.update(kb=0, task_sync=state.library.pending)
                 state.refresh()
                 cache[0] = state.export(int(time.time()))
                 if not ready:

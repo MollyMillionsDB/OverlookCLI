@@ -1,0 +1,185 @@
+"""Small, opt-in storage and bounded Git reads for the private loopback review."""
+import base64
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import tempfile
+from urllib.parse import quote
+
+from .git_source import run
+from .knowledge import metadata
+
+
+class Conflict(Exception):
+    pass
+
+
+def private(path, limit):
+    st = path.lstat()
+    if (path.is_symlink() or not path.is_file() or st.st_size > limit
+            or st.st_uid != os.getuid() or st.st_mode & 0o077):
+        raise PermissionError()
+    return path.read_text(encoding="utf-8")
+
+
+def preferences(value):
+    if not isinstance(value, dict) or set(value) - {"hidden", "light", "apps", "auto", "count", "pins"}:
+        raise ValueError()
+    if value.get("light", "Auto") not in ("Auto", "Day", "Dawn", "Sunset", "Night"):
+        raise ValueError()
+    if type(value.get("auto", True)) is not bool or value.get("count", 5) not in (3, 5, 8):
+        raise ValueError()
+    if not isinstance(value.get("hidden", []), list) or set(value.get("hidden", [])) - {
+            "projects", "tasks", "news", "tracker", "downloads"}:
+        raise ValueError()
+    pins = value.get("pins", [])
+    if not isinstance(pins, list) or len(pins) > 30 or any(not re.fullmatch(r"\d\d\.\d\d", x) for x in pins):
+        raise ValueError()
+    apps = value.get("apps", {})
+    if not isinstance(apps, dict) or len(apps) > 128:
+        raise ValueError()
+    for key, row in apps.items():
+        if not re.fullmatch(r"https?://[^\s?#@]{1,512}", key) or set(row) != {"show", "name", "icon", "order"}:
+            raise ValueError()
+        if (type(row["show"]) is not bool or type(row["order"]) is not int or not 0 <= row["order"] <= 999
+                or any(not isinstance(row[k], str) or not row[k].isprintable() or len(row[k]) > n
+                       for k, n in (("name", 64), ("icon", 8)))):
+            raise ValueError()
+    return value
+
+
+class Store:
+    def __init__(self, root):
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name == "posix" and (root.is_symlink() or root.stat().st_uid != os.getuid()
+                                   or root.stat().st_mode & 0o077):
+            raise PermissionError()
+        self.path = root / "ridge.json"
+
+    def read(self):
+        try:
+            state = json.loads(private(self.path, 24576))
+        except FileNotFoundError:
+            return dict(version="", prefs={})
+        preferences(state["prefs"])
+        return state
+
+    def save(self, request):
+        if request["version"] != self.read()["version"]:
+            raise Conflict()
+        state = dict(version=secrets.token_hex(12), prefs=preferences(request["prefs"]))
+        raw = json.dumps(state, ensure_ascii=False).encode()
+        if len(raw) > 24576:
+            raise ValueError()
+        with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as f:
+            f.write(raw)
+        try:
+            os.replace(f.name, self.path)
+        finally:
+            Path(f.name).unlink(missing_ok=True)
+        return state
+
+
+def change(text, heading, req):
+    # Only flat checklist rows in one uniquely delimited section.
+    lines = text.splitlines(keepends=True)
+    (start,) = [i for i, line in enumerate(lines) if line.rstrip() == "## "+heading]
+    end = next((i for i in range(start+1, len(lines)) if re.match(r"^#{1,2} ", lines[i])), len(lines))
+    rows = [i for i in range(start+1, end) if re.match(r"^- \[[ xX]\] .+", lines[i])]
+    if any(line.startswith(("\x60\x60\x60", "~~~")) for line in lines[start:end]):
+        raise ValueError()
+    newline = "\r\n" if "\r\n" in lines[start] else "\n"
+    op = req["op"]
+    if op in ("add", "edit"):
+        title = req["title"].strip()
+        if not 1 <= len(title) <= 180 or not title.isprintable() or re.search(r"[<>\[\]{}]|!\(|://", title):
+            raise ValueError()
+    if op == "add":
+        i = rows[-1]+1 if rows else start+1
+        if not lines[i-1].endswith("\n"):
+            lines[i-1] += newline
+        lines.insert(i, "- [ ] "+title+newline)
+    else:
+        n = req["index"]
+        if type(n) is not int or not 0 <= n < len(rows):
+            raise ValueError()
+        i = rows[n]
+        if op == "toggle":
+            lines[i] = lines[i][:3]+("x" if lines[i][3] == " " else " ")+lines[i][4:]
+        elif op == "remove":
+            lines.pop(i)
+        elif op == "edit":
+            lines[i] = lines[i][:6]+title+newline
+        else:
+            raise ValueError()
+    if len("".join(lines).encode()) >= 8192 or len("".join(lines[start:end+1])) >= 3000:
+        raise ValueError()
+    return "".join(lines)
+
+
+def commit_task(config, path, sha, text):
+    # No caller-supplied host, path, branch, token or raw replacement body.
+    token = private(Path.home()/".config/overlook/task-token", 512).strip()
+    if not re.fullmatch(r"[\w.-]+", token) or not re.fullmatch(r"[\w.-]+/[\w.-]+", config["repository"]):
+        raise PermissionError()
+    body = json.dumps(dict(message="Update shared checklist", sha=sha,
+                           content=base64.b64encode(text.encode()).decode()))
+    conn = http.client.HTTPSConnection("api.github.com", timeout=5)
+    try:
+        conn.request("PUT", "/repos/"+config["repository"]+"/contents/"+quote(path), body,
+                     {"Authorization": "Bearer "+token, "User-Agent": "Ridge", "Content-Type": "application/json"})
+        response = conn.getresponse()
+        if response.status in (409, 422):
+            raise Conflict()
+        if response.status != 200:
+            raise OSError()
+    finally:
+        conn.close()
+
+
+class Library:
+    def __init__(self, config, repo):
+        self.config, self.repo = config, repo
+        self.catalog = None
+        self.pending = None
+
+    def publish(self, kb):
+        if kb is None:
+            self.catalog = None
+            return
+        paths = kb.pop("_catalog", None)
+        if paths is not None:
+            self.catalog = (kb["revision"], paths)
+
+    def access(self, req, edit=False):
+        catalog = self.catalog
+        if not catalog or catalog[0] != req["revision"]:
+            raise Conflict()
+        rev, entries = catalog
+        name = req["name"]
+        path = entries[name]
+        if not re.fullmatch("[0-9a-f]{40,64}", rev) or ":" in path or ".." in path.split("/"):
+            raise ValueError()
+        spec = rev+":"+path
+        if int(run(self.repo, "cat-file", "-s", spec, timeout=2)) > 65536:
+            raise ValueError()
+        text = run(self.repo, "cat-file", "blob", spec, timeout=2).decode()
+        if metadata(text.lstrip("\ufeff")).get("visibility", "normal") != "normal":
+            raise PermissionError()
+        if not edit:
+            if self.config.get("read_notes") is not True:
+                raise PermissionError()
+            return dict(body=re.sub(r"\A\ufeff?---\r?\n.*?\r?\n---(?:\r?\n|$)", "", text, count=1, flags=re.S))
+        if (self.config.get("task_writer") is not True or name != self.config.get("task_document")
+                or path != self.config.get("task_path")):
+            raise PermissionError()
+        if rev == self.pending:
+            raise Conflict()
+        updated = change(text, self.config["sections"][name[:5]], req)
+        sha = run(self.repo, "rev-parse", "--verify", spec, timeout=2).decode().strip()
+        commit_task(self.config, path, sha, updated)
+        self.pending = rev
+        return dict(saved=True)

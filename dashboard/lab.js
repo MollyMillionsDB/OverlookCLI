@@ -403,6 +403,8 @@ function topology(p){
   const ridge=document.body.classList.contains('assembly')
   const bindScope=select(ridge?bar:document.createElement("div"),'Bind detail',['Overview','Services','Exact paths'],()=>{branch='';draw()})
   let branch=''
+  const crumbs=box(p,'stack crumbs')
+  p.restoreBranch=value=>{branch=value;draw()}
   function drill(target){
     if(!ridge||layer.selectedIndex!==3||!target?.isNode?.()||bindScope.selectedIndex===2)return false
     const type=target.data('type')
@@ -516,6 +518,13 @@ function topology(p){
     unit.hidden=view!==4
     bindScope.hidden=!ridge||view!==3
     if(view!==3){branch='';bindScope.selectedIndex=0}
+    p.dataset.branch=branch
+    crumbs.replaceChildren();crumbs.hidden=!ridge||view!==3
+    if(!crumbs.hidden){
+      button(crumbs,'All binds',()=>{branch='';bindScope.selectedIndex=0;draw()})
+      if(bindScope.selectedIndex)button(crumbs,'Docker services',()=>{branch='';bindScope.selectedIndex=1;draw()})
+      if(branch)el(crumbs,'strong','/ '+branch.slice(branch.indexOf(':')+1))
+    }
     const grouped=ridge&&view===3
     const depth=bindScope.selectedIndex
     const binds=grouped?(data.connections||[]).filter(r=>r.kind==='bind'):[]
@@ -643,7 +652,7 @@ function topology(p){
         {selector:'node[type="unit"]',style:{'background-color':color('unit')}},
         {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':view===1?'none':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
         {selector:'edge[kind="Inferred"]',style:{'line-style':'dashed'}},
-        {selector:'.dim',style:{opacity:.12}},{selector:'node.chosen',style:{'border-color':'white','border-width':4}},{selector:'edge.chosen',style:{width:5,'line-color':'white','target-arrow-color':'white'}}],
+        {selector:'.dim',style:{opacity:.12}},{selector:'node.chosen',style:{'border-color':ridge?'#cf7028':'white','border-width':4}},{selector:'edge.chosen',style:{width:5,'line-color':ridge?'#cf7028':'white','target-arrow-color':ridge?'#cf7028':'white'}}],
       layout:{name:view===5&&edges.length?'preset':view===0||view===4||grouped?'breadthfirst':'grid',directed:view!==1,padding:28,spacingFactor:1.04}})
     graphs.push(cy)
     const graph=cy
@@ -716,6 +725,27 @@ function transferPanel(p){
   const rows=transfers(imported?data.sources.rpc:{result:'success',arguments:{torrents:['Debian live','Open movies','Public domain books','Map tiles','Linux archive','Museum audio'].map((name,i)=>({
     name:name+(mode==='Long data'?long:''),percentDone:[.72,.38,1,.91,1,1][i],status:[4,4,6,4,0,6][i],
     rateDownload:[12,5,0,2,0,0][i]*1048576,rateUpload:i===4?0:i*125000,uploadRatio:[.8,.12,4.1,-1,7.2,2][i]}))}})
+  if(document.body.classList.contains('assembly')){
+    const modes={'Transferring':t=>t.up||t.down,'Downloading':t=>t.down,'Uploading':t=>t.up,'Seeding':t=>t.status===6,
+      'Queued':t=>[1,3,5].includes(t.status),'Checking':t=>t.status===2,'Issues':t=>t.error,'All':()=>true,
+      'Best ratio':t=>t.ratio!=null,'Lowest ratio':t=>t.ratio!=null}
+    const bar=box(p,'stack'),filter=select(bar,'Transfers',Object.keys(modes),show)
+    const q=el(bar,'input');q.placeholder='Filter transfers';q.oninput=show
+    const list=box(p,'bounded')
+    function show(){
+      const items=rows.filter(t=>modes[filter.value](t)&&t.name.toLowerCase().includes(q.value.toLowerCase()))
+      items.sort((a,b)=>filter.value.includes('ratio')?(a.ratio-b.ratio)*(filter.value==='Best ratio'?-1:1):b.down-a.down||b.up-a.up)
+      list.replaceChildren();el(list,'p',items.length+' of '+rows.length+' transfers · '+rows.filter(t=>t.error).length+' issues')
+      for(const t of items.slice(0,200)){
+        const row=box(list,'compactTransfer')
+        el(row,'span',t.name)
+        el(row,'small',(t.error?'Error · ':'')+Math.round(t.progress)+'% · ↓ '+Math.ceil(t.down/1024)+' ↑ '+Math.ceil(t.up/1024)+' KiB/s · Ratio '+(t.ratio?.toFixed(2)??'—'))
+        if(t.progress<100)meter(row,t.progress)
+      }
+      if(items.length>200)el(list,'small','Showing 200. Narrow the filter for more.')
+    }
+    show();return
+  }
   const s=select(box(p,'stack'),'Order',['Active','Best ratio','Lowest ratio'],draw),list=box(p)
   function draw(){
     list.replaceChildren()
@@ -737,6 +767,13 @@ function news(p,priv){
 function work(p){
   if(imported){
     const kb=data.sources.kb,items=kb.items.filter(x=>x.status)
+    if(window.ridgeProject?.()){
+      const selected=items.find(r=>r.name===window.ridgeProject())
+      button(p,'← All projects',window.clearProject)
+      if(selected)window.projectView(p,selected)
+      else el(p,'p','This project is no longer in the selected index.')
+      return
+    }
     const labels=[...new Set(['in-progress','done',...items.map(r=>r.status),'All'])]
     const bar=box(p,'stack'),s=select(bar,'Project status',labels,drawActual)
     const area=select(bar,'Topic',['All topics',...new Set(items.map(x=>x.home).sort())],drawActual)
@@ -748,7 +785,8 @@ function work(p){
         (r.name+' '+r.home).toLowerCase().includes(q.value.toLowerCase()))
       el(list,'small',rows.length+' of '+items.length+' status-tagged notes · '+kb.skipped+' skipped during collection')
       for(const row of rows){
-        if(kb.docs?.[row.name])detail(list,row.name+' · '+row.status,{topic:row.home,excerpt:kb.docs[row.name]})
+        if(window.showProject)button(list,row.name+' · '+row.status,()=>window.showProject(row),'projectline')
+        else if(kb.docs?.[row.name])detail(list,row.name+' · '+row.status,{topic:row.home,excerpt:kb.docs[row.name]})
         else if(document.body.classList.contains('assembly'))detail(list,row.name,{topic:row.home,status:row.status,...(row.activity?{activity:row.activity}:{}),excerpt:'Only the index entry is available. No section selected for this note.'})
         else line(list,row.name,row.home+' · '+row.status)
       }
@@ -874,7 +912,7 @@ function render(){
     if(name==='Launcher'&&data.sources?.proxy?.status==='partial')el(p,'p','Some routes could not be read. See Coverage.','warn note')
     if(imported?.sources?.kb?.origin&&['Projects','Documents','Tasks'].includes(name))
       el(p,'p',imported.sources.kb.origin,'muted')
-    if(imported && !Object.hasOwn(groups.Infrastructure,name)){
+    if(imported && !Object.hasOwn(groups.Infrastructure,name)&&!['Preferences','Shortcuts'].includes(name)){
       const key=({Tasks:'tasks',Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
       const src=imported.sources||{}
       if(name==='Tasks'&&src.tasks==null){
@@ -883,7 +921,7 @@ function render(){
       if(src[key]==null&&name!=='Launcher'){
         el(p,'p',key in src?(data.source_errors?.[key]||'Source unavailable at capture.'):'Source disabled for this capture.','warn note');continue
       }
-      if(name==='Documents'&&!Object.keys(docs).length){
+      if(name==='Documents'&&!Object.keys(docs).length&&!window.drawAssembly){
         el(p,'p','No selected sections available.','muted');continue
       }
     }
@@ -893,7 +931,7 @@ function render(){
       el(p,'p','Incomplete relationship search · inspect Coverage.','warn note')
     if(mode==='Stale')el(p,'p','Historical sample · current state unknown.','warn note')
     if(mode==='Partial')el(p,'p','Incomplete sample · some evidence unavailable.','warn note')
-    try{panels[name](p);if(imported?.live)restorePanel(p,name)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
+    try{panels[name](p);if(imported?.live&&(!window.drawAssembly||!['Documents','Preferences','Shortcuts','Tasks'].includes(name)))restorePanel(p,name)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
   }
 }
 for(const id of ['scenario','size','pair','density'])$('#'+id).onchange=render
@@ -939,9 +977,9 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
       if(!sample.live||!Number.isFinite(sample.generated)||Math.abs(Date.now()/1000-sample.generated)>90)throw Error()
       latest=sample
       refresh.disabled=false;refresh.textContent='Refresh'
-      if(offline||!imported||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
-        !$('#home :focus')&&!$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
-      else $('header .tag').textContent='View held · Refresh for latest'
+      if(offline||!imported||document.body.classList.contains('front')||(!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
+        !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
+      else { $('header .tag').textContent='View held · Refresh for latest';window.ridgeLatest=latest }
       offline=false;lastContact=new Date().toLocaleString()
       contact.textContent=''
     }catch{

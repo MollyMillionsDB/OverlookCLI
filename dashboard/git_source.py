@@ -34,7 +34,10 @@ def from_commit(repo, commit, config):
             raise FileNotFoundError() from None
         return raw[:limit].decode("utf-8-sig", "ignore")
 
-    result = knowledge(repo, config["areas"], config.get("sections", {}), reader=read)
+    paths = {} if config.get("assembly") else None
+    result = knowledge(repo, config["areas"], config.get("sections", {}), reader=read, catalog=paths)
+    if paths is not None:
+        result.update(_catalog=paths, revision=commit)
     result["origin"] = "Git · "+commit[:10]
     return result
 

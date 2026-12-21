@@ -2,8 +2,9 @@
 if(!$('#shell'))return
 const home=$('#home'),search=$('#find input'),results=$('#results'),isLive=$('#reset').hidden
 let tab='Home'
+/*ridge*/
 const pages={Home:[],Work:['Projects','Tasks'],Infrastructure:Object.keys(groups.Infrastructure),
-  Knowledge:['Documents'],Services:['Launcher','Transmission','Hacker News','TorrentLeech']}
+  Knowledge:['Documents'],Services:['Launcher','Shortcuts','Transmission'],Settings:['Preferences'],Feeds:['Hacker News','TorrentLeech']}
 const owner=n=>Object.keys(pages).find(k=>pages[k].includes(n))
 const sample=()=>{
   const d=structuredClone(fixture),now=Math.floor(Date.now()/1000)
@@ -41,9 +42,13 @@ function icon(p,i){
   path.setAttribute('d',shapes[i]);svg.append(path);node.append(svg)
 }
 function go(next,page){
+  if(page!=='Projects')selectedProject=''
+  message('')
   tab=next;current=page||pages[next][0]||'Overview'
   results.hidden=true;search.value=''
-  render();window.scrollTo(0,0)
+  if(next==='Home'&&window.ridgeLatest?.generated>imported?.generated&&mode!=='Stale')activate(window.ridgeLatest)
+  else render()
+  window.scrollTo(0,0)
 }
 function jump(n){
   if(['Projects','Transmission'].includes(n))views.delete(n)
@@ -51,7 +56,7 @@ function jump(n){
 }
 function tick(){
   const time=new Date(),hour=time.getHours()
-  home.dataset.light=hour<6||hour>=21?'night':hour<10?'dawn':hour>=17?'sunset':'day'
+  home.dataset.light=prefs.light&&prefs.light!=='Auto'?prefs.light.toLowerCase():hour<6||hour>=21?'night':hour<10?'dawn':hour>=17?'sunset':'day'
   if(!$('.brief'))return
   $('.brief small').textContent=time.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
   $('.clock').textContent=time.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})
@@ -66,7 +71,9 @@ function balance(){
   grid.style.setProperty('--across',Math.ceil(n/rows)||1)
 }
 new ResizeObserver(balance).observe(home)
-for(const name of Object.keys(pages))button($('#tabs'),name,()=>go(name))
+panels.Preferences=settings;panels.Shortcuts=shortcuts;panels.Documents=library;panels.Tasks=taskList
+window.showProject=item=>{selectedProject=item.name;jump('Projects')}
+for(const name of Object.keys(pages))if(name!=='Feeds')button($('#tabs'),name,()=>go(name))
 
 function links(){
   return launcher((data.sources?.services||[]).map(([name,group,url,c,i])=>[name,group,i,url,c]),data)
@@ -80,9 +87,11 @@ function entry(p,r,i){
   const label=r.name.toLowerCase()===host&&!/^[\d.:]+$/.test(host)?host.split('.')[0]:r.name
   const brands={adguard:['AdGuard',5],portainer:['Portainer',4],plex:['Plex',8],transmission:['Transmission',1],syncthing:['Syncthing',3],wireguard:['WireGuard',5],komga:['Komga',2],bluemap:['BlueMap',9],voxeldash:['VoxelDash',7]}
   const known=Object.hasOwn(brands,label.toLowerCase())?brands[label.toLowerCase()]:null
-  const name=known?.[0]||label.charAt(0).toUpperCase()+label.slice(1)
+  const custom=prefs.apps?.[r.url]
+  const name=custom?.name||known?.[0]||label.charAt(0).toUpperCase()+label.slice(1)
   const idx=known?.[1]??(isLive?(r.icon??2):i%8)
-  if(!known&&isLive&&idx===2)el(a,'span',name.slice(0,2).toUpperCase(),'glyph g'+(i%8)).setAttribute('aria-hidden','true')
+  if(custom?.icon)el(a,'span',custom.icon,'glyph g'+i%8).setAttribute('aria-hidden','true')
+  else if(!known&&isLive&&idx===2)el(a,'span',name.slice(0,2).toUpperCase(),'glyph g'+(i%8)).setAttribute('aria-hidden','true')
   else icon(a,idx)
   el(a,'span',name,'appname')
   if(['failed','dead','unhealthy','restarting'].includes(r.status))el(a,'small',r.status,'bad')
@@ -93,20 +102,22 @@ function lookup(){
   results.hidden=!q
   if(!q||!data?.sources)return
   links().forEach((r,i)=>{
-    if([r.name,r.url,r.group,r.container,...(data.sources.services[i][5]||[])].join(' ').toLowerCase().includes(q))entry(results,r,i)
+    if([prefs.apps?.[r.url]?.name,r.name,r.url,r.group,r.container,...(data.sources.services[i][5]||[])].join(' ').toLowerCase().includes(q))entry(results,r,i)
   })
   for(const [name,body] of Object.entries(data.sources.kb?.docs||{})){
-    if((name+' '+body).toLowerCase().includes(q))button(results,'KB · '+name,()=>{jump('Documents');const doc=$('#stage select');if(doc){doc.value=name;doc.onchange()}})
+    if((name+' '+body).toLowerCase().includes(q))button(results,'KB · '+name,()=>openNote(name))
   }
   for(const item of data.sources.kb?.items||[]){
-    if(item.status&&!data.sources.kb.docs?.[item.name]&&(item.name+' '+item.home).toLowerCase().includes(q))
-      button(results,'Work · '+item.name,()=>{
-        jump('Projects')
-        const input=$('#stage input'),status=$('#stage select')
-        if(input&&status){status.value='All';const topic=$('#stage select[aria-label="Topic"]');if(topic)topic.selectedIndex=0;input.value=item.name;input.oninput()}
-      })
+    if(!data.sources.kb.docs?.[item.name]&&(item.name+' '+item.home).toLowerCase().includes(q))
+      button(results,(item.status?'Work':'KB')+' · '+item.name,()=>item.status?window.showProject(item):openNote(item.name))
   }
-  if(!results.children.length)el(results,'small','No matching services, projects or excerpts')
+  for(const item of data.checks.filter(r=>['unit','container'].includes(r.kind)&&r.name.toLowerCase().includes(q)).slice(0,12)){
+    button(results,item.kind+' · '+item.name,()=>{
+      jump('Inventory')
+      const filter=$('#stage input');filter.value=item.name;filter.oninput()
+    })
+  }
+  if(!results.children.length)el(results,'small','No matching services, notes, containers or units')
 }
 search.oninput=lookup;search.onfocus=lookup
 document.addEventListener('keydown',e=>{
@@ -127,8 +138,9 @@ function card(p,title,target,cls){
 }
 function servicesCard(p){
   const b=card(p,'Services','Launcher','apps'),grid=box(b,'appgrid')
-  links().forEach((r,i)=>entry(grid,r,i))
-  if(!grid.children.length)el(b,'small','No shortcuts available · see Coverage')
+  links().map((r,i)=>({r,i,p:prefs.apps?.[r.url]})).filter(x=>x.p?.show??prefs.auto!==false)
+    .sort((a,b)=>(a.p?.order??a.i)-(b.p?.order??b.i)).forEach(x=>entry(grid,x.r,x.i))
+  if(!grid.children.length)button(b,'Choose shortcuts',()=>jump('Shortcuts'),'footlink')
 }
 function meters(p){
   const b=card(p,'System','Host & capacity','system'),s=data.history.at(-1),list=box(b,'readings')
@@ -144,19 +156,13 @@ function meters(p){
   }
 
 }
-function attention(p){
+function banner(heading){
   const issues=alerts(data)
-  const b=card(p,'Attention','Attention','attention')
-  for(const t of issues.slice(0,2)){
-    const service=t.split(' · ')[0],job=data.jobs?.find(j=>j.failed_jobs?.includes(service))
-    const row=button(b,job?service.replace(/\.service$/,'')+' · last run failed':t,()=>jump('Attention'),'issue')
-    if(job){
-      row.title=t
-      el(row,'small','Timer '+(job.schedule||'unknown')+(job.next?' · Next '+job.next:''))
-    }
-  }
-  if(!issues.length)el(b,'small',mode==='Stale'?'Current state unknown':'No issues reported in this sample')
-  if(issues.length>2)button(b,'+'+(issues.length-2)+' more',()=>jump('Attention'),'footlink')
+  const first=issues[0]||'',subject=first.split(' · ')[0]
+  const job=data.jobs?.find(j=>j.failed_jobs?.includes(subject))
+  const title=job?subject.replace(/\.service$/,'')+' · last run failed':first
+  const label=mode==='Stale'?'Current state unknown':!issues.length?'No reported issues':title.slice(0,60)+(title.length>60?'…':'')+(issues.length>1?' +'+(issues.length-1):'')
+  button(heading,label+' ↗',()=>jump(issues.length?'Attention':'Overview'),issues.length?'review':'quiet')
 }
 function downloads(p){
   const b=card(p,'Transmission','Transmission','downloads')
@@ -181,36 +187,27 @@ function downloads(p){
 }
 function projectsCard(p){
   const b=card(p,'In progress','Projects','projects')
-  const pins=data.sources?.priority||[]
+  const pins=prefs.pins||data.sources?.priority||[]
   const rank=x=>{const i=pins.indexOf(x.name.split(' ')[0]);return i<0?Infinity:i}
   const rows=data.sources?.kb?.items?.filter(x=>x.status==='in-progress').sort((a,b)=>rank(a)-rank(b)||(b.activity||'').localeCompare(a.activity||'')||Number(!data.sources.kb.docs?.[a.name])-Number(!data.sources.kb.docs?.[b.name]))
   if(!rows?.length)el(b,'small',rows?'No active projects':'KB unavailable')
   else{
     for(const row of rows.slice(0,4)){
-      const item=button(b,'',()=>{
-        if(data.sources.kb.docs?.[row.name]){
-          jump('Documents')
-          const doc=$('#stage select');doc.value=row.name;doc.onchange()
-          return
-        }
-        jump('Projects')
-        const input=$('#stage input'),status=$('#stage select')
-        if(input&&status){status.value='in-progress';$('#stage select[aria-label="Topic"]').selectedIndex=0;input.value=row.name;input.oninput()}
-      },'project')
+      const item=button(b,'',()=>window.showProject(row),'project')
       el(item,'span',row.name.replace(/^\d+\.\d+ /,''));el(item,'small',row.home.replace(/^\d+ /,'')+(row.activity?' · '+row.activity:''))
+      if(row.next)el(item,'small',row.next,'nextstep')
     }
     if(rows.length>4)button(b,'View all '+rows.length,()=>jump('Projects'),'footlink')
   }
 }
 function checklist(p){
   const b=card(p,'Tasks','Tasks','checklist')
-  const rows=data.sources?.tasks==null?null:tasks(data.sources.tasks).filter(r=>!r.done)
-  if(!rows?.length)el(b,'small',rows?'No open tasks':'Checklist unavailable')
-  else for(const t of rows.slice(0,4))button(b,t.title,()=>jump('Tasks'),'todo')
+  taskList(b,true)
 }
-const shown={news:5,tracker:5}
 function headlines(p,priv=false){
   const key=priv?'tracker':'news',name=priv?'TorrentLeech':'Hacker News'
+  if(hidden(key))return
+  shown[key]??=prefs.count||5
   if(priv&&!(key in (data.sources||{})))return
   const b=card(p,name,name,'stories '+key)
   const rows=data.sources?.[key]
@@ -218,12 +215,12 @@ function headlines(p,priv=false){
     const body=box(b,'feedbody')
     function paint(){
       body.replaceChildren()
-      for(let i=0;i<Math.min(rows.length,shown[key]);i+=5)renderFeed(body,rows.slice(i,i+5),priv)
+      for(let i=0;i<Math.min(rows.length,shown[key]);i+=5)renderFeed(body,rows.slice(i,Math.min(shown[key],i+5)),priv)
       if(!rows.length)el(body,'small','No headlines')
       const controls=box(body,'feedbuttons')
       const change=n=>{shown[key]=n;paint();body.querySelector('button')?.focus({preventScroll:true})}
       if(rows.length>shown[key])button(controls,'Show '+Math.min(rows.length-shown[key],5)+' more',()=>change(shown[key]+5),'footlink')
-      if(shown[key]>5)button(controls,'Show fewer',()=>{change(5);b.scrollIntoView({block:'nearest'})},'footlink')
+      if(shown[key]>(prefs.count||5))button(controls,'Show fewer',()=>{change(prefs.count||5);b.scrollIntoView({block:'nearest'})},'footlink')
     }
     paint()
   }
@@ -239,12 +236,15 @@ function draw(){
     hero.append($('#mountains').content.cloneNode(true))
     const heading=box(hero,'brief')
     el(heading,'small');el(heading,'div','','clock');tick()
-    const issues=alerts(data)
-    button(heading,issues.length?issues.length+' to review · '+issues[0].split(' · ')[0].slice(0,30)+' ↗':'View system  ↗',()=>jump(issues.length?'Attention':'Overview'))
+    banner(heading)
     meters(hero);servicesCard(grid)
     const bottom=box(grid,'spread'),workcol=box(bottom,'workcol'),feedcol=box(bottom,'feedcol'),ops=box(bottom,'ops')
-    projectsCard(workcol);checklist(workcol)
-    headlines(feedcol);headlines(feedcol,true);attention(ops);downloads(ops)
+    if(!hidden('projects'))projectsCard(workcol)
+    if(!hidden('tasks'))checklist(workcol)
+    headlines(feedcol);headlines(feedcol,true)
+    if(!hidden('downloads'))downloads(ops)
+    for(const column of [...bottom.children])if(!column.children.length)column.remove()
+    bottom.dataset.columns=bottom.children.length
   }
   balance()
 }
@@ -270,12 +270,16 @@ window.drawAssembly=()=>{
   const sub=$('#subnav');sub.replaceChildren();sub.hidden=front
   home.hidden=!front
   if(!front)for(const n of pages[tab]){
-    const b=button(sub,n,()=>jump(n));b.setAttribute('aria-pressed',n===current)
+    if(n==='TorrentLeech'&&!('tracker' in (data.sources||{})))continue
+    const b=button(sub,n,()=>{selectedProject='';jump(n)});b.setAttribute('aria-pressed',n===current)
   }
   status()
   if(front){
     $('#stage').replaceChildren()
+    const active=home.contains(document.activeElement)?document.activeElement:null
+    const key=active&&(active.getAttribute('aria-label')||active.textContent)
     draw()
+    if(key)[...home.querySelectorAll('button,a')].find(x=>(x.getAttribute('aria-label')||x.textContent)===key)?.focus({preventScroll:true})
   }
   if(search.value&&!results.hidden)lookup()
   return front
@@ -284,6 +288,10 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#stage')&&current==='Attention'&&tab==='Infrastructure')
     for(const b of document.querySelectorAll('#subnav button'))b.setAttribute('aria-pressed',b.textContent===current)
 })
+window.ridgeProject=()=>selectedProject
+window.projectView=project
+window.clearProject=()=>{selectedProject='';jump('Projects')}
+if(isLive){loadPrefs();setInterval(()=>{if(tab==='Home'&&!document.hidden)loadPrefs()},30000)}
 if(!isLive&&!captured)activate(sample())
 else if(imported)render()
 else{status();el(home,'p','Waiting for the first observation…')}

@@ -208,3 +208,33 @@
 #shell #apply:hover{background:var(--raised)}
 #home .appname{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;max-height:2.5em}
 #home .shortcut:hover .appname,#home .shortcut:focus-visible .appname{color:var(--mint)}
+
+.notice:not(:empty){padding:9px 14px;border-radius:8px;background:var(--raised);margin:8px 0}
+#home .brief .quiet{background:#e1f3df}
+#home .project .nextstep{font-size:13px;color:var(--ink)}
+#home .addTask,.assembly .addTask{color:var(--mint);font-weight:600;margin:8px 0}
+.taskrow,.setting,.prefrow,.compactTransfer{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.taskrow>span:nth-child(2){flex:1}
+.taskrow button{padding:3px 6px}
+.setting{font-size:14px;color:var(--ink);cursor:pointer}
+.setting input{accent-color:var(--mint);width:17px;height:17px;flex-shrink:0}
+.prefrow{display:grid;grid-template-columns:1.6fr 1fr 100px 84px}
+.prefrow .setting{border:0}
+.assembly .inner h3,.taskedit h3{margin:18px 0 10px;font:22px Georgia,serif}
+.assembly .projectline{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 6px}
+.assembly .inlineLink{display:inline;padding:0;border:0;color:var(--mint);background:none;text-decoration:underline}
+.assembly .compactTransfer{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.compactTransfer .progress{grid-column:1/-1;margin:0}
+.taskedit{width:min(440px,93vw);border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);padding:15px 25px}
+.taskedit input{background:#fff;border-color:var(--line);width:100%;margin-bottom:14px}
+.taskedit::backdrop{background:#102b2766}
+.taskedit button{background:var(--raised);border:0}
+.taskedit button.active{background:#175548;color:white}
+.assembly .inner{--map-container:#375c75;--map-unit:#714f70;--map-path:#205349;--map-declared:#326996;--map-observed:#19715b;--map-inferred:#a85618;--map-native:#785192}
+.assembly .map{background:radial-gradient(#d5d8c8 1px,transparent 1px) 0 0/18px 18px,#f6f5ee}
+.assembly .map-key b{background:none}
+.spread[data-columns="2"]{grid-template-columns:1fr 1fr}
+.spread[data-columns="1"]{grid-template-columns:1fr}
+#tabs{flex-wrap:wrap}
+@media(max-width:980px){.spread[data-columns="2"] .feedcol{grid-area:auto}}
+@media(max-width:650px){.prefrow{grid-template-columns:1fr 85px}.prefrow label,.prefrow input:nth-child(2){grid-column:1/-1}.assembly .compactTransfer{display:block}.compactTransfer small{display:block}#tabs{gap:7px;font-size:12px}}

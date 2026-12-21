@@ -89,8 +89,13 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
   local clock, balanced shortcuts, separated Home sections, transfer
   prioritization, project selection, light detail panels and grouped
   bind exploration. See dashboard/README.md for scope and limitations.
-- 9L.9 pending live review of the revised assembly. Next verify actual
-  label wrapping, project filters, graph expansion and freshness.
-- 9M code, security and performance review before 9N production approval.
-  Keep scheduling and notifications unchanged. Retained alert transitions
-  need historical evidence in step 10.
+- 9L.9 live feedback received. Owner approved lightweight persistence.
+- 9M.1–9 Ridge iteration on assembly/ridge. Refresh continuity, compact
+  alerts, shared settings, shortcuts, feed and transfer controls, topic
+  browsing, work context, restricted task editor and topology styling.
+  See dashboard/README.md. Live task writes remain gated.
+- 9M.10 pending private review. Verify save and restart, note selection,
+  Home refresh and alert navigation, topology and Work with real data.
+- 9N code, security and performance review before 9O deployment approval.
+  Keep native scheduling and notifications unchanged. Retained alert
+  transitions need historical evidence in step 10.

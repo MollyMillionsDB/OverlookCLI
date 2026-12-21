@@ -348,3 +348,36 @@ Run `node dashboard/assembly.cjs` after the browser suite with the same
 environment. It uses synthetic samples and intercepted loopback responses.
 Review real labels, transfers, timer evidence, selected projects and bind
 expansion in one private session. Never upload live screenshots or state.
+
+## Ridge 9M private review
+
+The temporary assembly uses the same loopback and SSH boundary as 9L.
+Settings controls Home sections, landscape, feed length and project pins.
+Services → Shortcuts controls names, short text or emoji icons, order,
+visibility and automatic inclusion. Hiding a link leaves discovery intact.
+Use Save changes explicitly. Reload saved settings before reapplying a
+conflicting edit. Open Home checks preferences every 30 seconds when visible.
+The offline preview loses edits on reload.
+
+One private JSON file at `~/.local/state/overlook/ridge.json` holds up to
+24 KiB per server account. Use one lab instance. The directory must be
+private and owned by that account. Stop the lab and move the file aside
+to restore defaults. Treat the URL keys as private. History stays temporary.
+
+Knowledge uses the Git index of eligible topics. The private launch option
+`read_notes: true` permits on-demand reads of indexed normal notes up to
+64 KiB at the sampled revision. Missing visibility defaults to normal.
+This exposes more content than the configured section previews. Use only
+on a trusted private session. Keep secrets outside those notes. Project
+metadata may include last_activity (YYYY-MM-DD) and next_action (180
+characters maximum). Missing fields are omitted.
+
+The offline Tasks editor uses disposable data. Keep live tasks read-only
+during this review. A separate experimental writer requires task_writer
+set to true and task_path matching the exact indexed task_document in
+owner-only ~/.config/overlook/review.json, a configured section and a
+private ~/.config/overlook/task-token. The application limits edits to
+the selected checklist. The underlying GitHub credential can have broader
+authority. Do not enable before a separate permissions and recovery review.
+On conflict, reload and inspect the latest revision before retrying.
+No writer credentials belong in the launcher or browser.

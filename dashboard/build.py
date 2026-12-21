@@ -95,7 +95,7 @@ def build(review=None, *, assembly=False):
         html = html.replace("</style>", read("assembly.css")+"</style>", 1)
         html = html.replace("<body>", '<body class="assembly">'+read("assembly.html"), 1)
         html = html.replace("Overlook · Component lab", "Overlook · Home")
-        code += "\n;" + read("assembly.js")
+        code += "\n;" + read("assembly.js").replace("/*ridge*/", read("ridge.js"))
     return html.replace("/*code*/", code)
 
 

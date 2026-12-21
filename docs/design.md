@@ -190,3 +190,15 @@ host mountinfo separate from profiled namespaces. Device numbers identify
 potential shared backing within a sample only. Layers and bind views must
 not be added together as capacity. Only root usage is sampled. Remote and
 FUSE capacity remain unknown to avoid traversing stalled mounts.
+
+## Ridge 9M state boundaries
+
+Discovery stays read-only. Keep dashboard choices in one bounded,
+revision-checked file replaced atomically by the loopback server. A
+shortcut preference belongs to a URL, independent of container identity.
+Treat explicit project activity as distinct from Git maintenance edits.
+Resolve note names against the sampled catalog on the server. Keep paths
+and credentials out of browser requests. The optional writer uses a
+separate credential and a file revision check. Test it with disposable
+data before considering any production permission. Dashboard preferences
+do not configure native monitors or notification delivery.

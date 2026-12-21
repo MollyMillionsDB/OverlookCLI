@@ -41,7 +41,7 @@ def metadata(text):
     raise ValueError()
 
 
-def knowledge(root, areas, sections, reader=read_note):
+def knowledge(root, areas, sections, reader=read_note, catalog=None):
     root = Path(root)
     if not root.is_absolute() or root.is_symlink():
         raise ValueError()
@@ -90,6 +90,12 @@ def knowledge(root, areas, sections, reader=read_note):
                     items[-1]["activity"] = date.fromisoformat(activity).isoformat()
                 except ValueError:
                     pass
+            if catalog is not None:
+                catalog[name] = rel if name not in catalog else None
+                items[-1]["area"] = parts[0]
+                action = fields.get("next_action", "")
+                if 0 < len(action) <= 180 and action.isprintable():
+                    items[-1]["next"] = action
             section = sections.get(name[:5])
             if section and len(docs) < 12:
                 match = re.search(r"^## "+re.escape(section)+r"\r?\n(.*?)(?=^#{1,2} |\Z)", text, re.M | re.S)
