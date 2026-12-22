@@ -8,36 +8,71 @@ function message(t){notice.textContent=t}
 async function post(kind,value){
   const res=await fetch(kind,{method:'POST',headers:{'Content-Type':'application/json','X-Ridge':'1'},
     body:JSON.stringify(value),signal:AbortSignal.timeout(12000)})
-  if(!res.ok)throw Error(res.status===409?'Changed elsewhere. Refresh and review before retrying.':
+  if(!res.ok)throw Error(res.status===409?'Changed elsewhere. Copy your edits, then reload saved settings and reapply them.':
     'Request failed. Check source, permissions and input. Verify changes before retrying.')
   return res.json()
 }
+let saving=false,dirty=()=>false
+window.ridgeDirty=()=>saving||dirty()
+function leaveDraft(){
+  if(saving){message('Wait for the current save to finish.');return false}
+  if(dirty()&&!confirm('Discard unsaved changes? Cancel to keep editing.'))return false
+  dirty=()=>false
+  return true
+}
+window.addEventListener('beforeunload',event=>{
+  if(window.ridgeDirty()){event.preventDefault();event.returnValue=true}
+})
 async function loadPrefs(){
+  const initial=version
   try{
     const result=await post('preferences',{})
-    if(!result.prefs||typeof result.version!=='string')return
+    if(!result.prefs||typeof result.version!=='string'||initial!==version)return false
     if(!ready||result.version!==version){
       prefs=result.prefs;version=result.version;ready=true
-      if(imported&&tab==='Home'&&!rearranging)render()
+      if(imported&&!window.ridgeDirty()&&!rearranging&&['Home','Settings','Services'].includes(tab))render()
     }
-  }catch{if(!ready)message('Preferences unavailable · using defaults')}
+    return true
+  }catch{message('Preferences unavailable. Retry loading saved settings.');return false}
 }
 function saveControl(p,next){
-  const baseVersion=version
+  const baseVersion=version,original=JSON.stringify(next)
+  dirty=()=>JSON.stringify(next)!==original
   const bar=box(p,'stack')
   const save=button(bar,'Save changes',async()=>{
-    save.disabled=true
+    if(saving)return
+    const payload=structuredClone(next)
+    // Keep saved URLs, including hidden and temporarily absent services.
+    // Unedited new entries need no preference slot.
+    if(payload.apps){
+      const initial=JSON.parse(original).apps||{}
+      for(const [url,row] of Object.entries(payload.apps))
+        if(!prefs.apps?.[url]&&JSON.stringify(row)===JSON.stringify(initial[url])&&!rearranging)
+          delete payload.apps[url]
+      if(Object.keys(payload.apps).length>128){
+        message('Limit of 128 saved shortcuts. Remove unused preferences in Services or undo changes.')
+        return
+      }
+    }
+    const size=new TextEncoder().encode(JSON.stringify({version:'0'.repeat(24),prefs:payload})).length
+    if(size>24576){message('Settings exceed 24 KiB. Shorten labels or remove unused shortcuts.');return}
+    saving=true;p.inert=true
     try{
-      const updated=isLive?await post('preferences',{version:baseVersion,prefs:next}):{prefs:next,version}
-      rearranging=false;window.ridgeEditing=false;prefs=updated.prefs;version=updated.version
+      const updated=isLive?await post('preferences',{version:baseVersion,prefs:payload}):{prefs:payload,version}
+      dirty=()=>false;rearranging=false;window.ridgeEditing=false;prefs=updated.prefs;version=updated.version
       for(const key of Object.keys(shown))delete shown[key]
       message(isLive?'Saved on this server':'Saved for this demo tab')
       render()
     }catch(e){message(e.message)}
-    finally{save.disabled=false}
+    finally{saving=false;p.inert=false}
   },'active')
   save.disabled=!ready
-  if(isLive)button(bar,'Reload saved settings',async()=>{await loadPrefs();render()})
+  if(isLive)button(bar,'Reload saved settings',async()=>{
+    if(saving||dirty()&&!confirm('Replace this draft with the saved settings?'))return
+    saving=true;p.inert=true
+    try{if(await loadPrefs()){dirty=()=>false;render();message('Saved settings loaded')}}
+    finally{saving=false;p.inert=false}
+  })
 }
 function check(p,title,value,onchange){
   const label=el(p,'label',null,'setting'),input=el(label,'input')
@@ -69,21 +104,22 @@ function textField(p,label,value,max,change){
 function settings(p){
   const next=structuredClone(prefs),sources=data.sources||{}
   el(p,'p',isLive?'Shared on this server. Save to apply to other devices.':'Preview · preferences last until reload.','muted')
-  const top=groupBox(p,'Home')
+  const top=groupBox(p,'Home dashboard','Choose which sections appear on Home. Hiding a section leaves its data and connection intact.')
   const bar=box(top,'stack')
   el(bar,'span','Landscape')
   select(bar,'Landscape',['Auto','Dawn','Day','Sunset','Night'],v=>next.light=v).value=prefs.light||'Auto'
+  el(top,'p','Landscape changes the banner artwork. Auto follows the time on this device.','muted')
   function toggle(parent,key,name){
     check(parent,name,!hidden(key),on=>{
       next.hidden=(next.hidden||[]).filter(k=>k!==key);if(!on)next.hidden.push(key)
     })
   }
-  if('kb' in sources)toggle(top,'projects','In progress')
-  if('tasks' in sources)toggle(top,'tasks','Tasks')
-  if('rpc' in sources)toggle(top,'downloads','Transfer activity')
+  if('kb' in sources)toggle(top,'projects','Show active projects in In progress')
+  if('tasks' in sources)toggle(top,'tasks','Show the shared task list')
+  if('rpc' in sources)toggle(top,'downloads','Show transfer progress and speeds')
   const available=Object.keys(feeds).filter(k=>k in sources)
   if(available.length){
-    const block=groupBox(p,'Feeds','Choose what appears on Home. Separate keywords with commas. Any inclusion matches, exclusions win.')
+    const block=groupBox(p,'Feeds','These filters affect existing feeds on Home. Connections are configured on the server. Separate keywords with commas. Any inclusion matches, exclusions win.')
     for(const k of available){
       const row=el(block,'details')
       el(row,'summary',feeds[k]+(k==='news'?'':' · Private RSS'))
@@ -98,7 +134,8 @@ function settings(p){
   }
   if(sources.kb){
     const block=groupBox(p,'Priority documents','Pinned documents appear here in order. Active projects also move up on Home.')
-    const pins=next.pins=[...(prefs.pins||sources.priority||[])]
+    const pins=[...(prefs.pins||sources.priority||[])]
+    const changed=()=>{next.pins=pins;paint()}
     const list=box(block,'pinlist')
     const notes=sources.kb.items.filter(x=>/^\d\d\.\d\d /.test(x.name))
     const q=textField(block,'Find a document','',90,paint)
@@ -109,12 +146,13 @@ function settings(p){
         const row=box(list,'stack')
         const note=notes.find(x=>x.name.startsWith(id+' '))
         el(row,'span',note?.name||id+' · unavailable')
-        if(i)button(row,'Move up',()=>{pins.splice(i-1,0,...pins.splice(i,1));paint()})
-        button(row,'Remove',()=>{pins.splice(i,1);paint()})
+        if(i)button(row,'Move up',()=>{pins.splice(i-1,0,...pins.splice(i,1));changed()})
+        button(row,'Remove',()=>{pins.splice(i,1);changed()})
       })
+      if(pins.length>=30)el(list,'small','30 document limit reached. Remove a pin to add another.')
       if(!q.value.trim())return
       for(const n of notes.filter(x=>x.name.toLowerCase().includes(q.value.toLowerCase())&&!pins.includes(x.name.slice(0,5))).slice(0,8))
-        button(matches,'Pin '+n.name,()=>{pins.push(n.name.slice(0,5));q.value='';paint()}).disabled=pins.length>=30
+        button(matches,'Pin '+n.name,()=>{pins.push(n.name.slice(0,5));q.value='';changed()}).disabled=pins.length>=30
       if(!matches.children.length)el(matches,'small','No additional matching documents')
     }
     paint()
@@ -199,6 +237,17 @@ function catalog(p){
     }
     controls()
   }
+  const active=new Set(items.map(x=>x.r.url))
+  const absent=Object.keys(next.apps).filter(url=>!active.has(url))
+  if(absent.length){
+    const stale=el(p,'details')
+    el(stale,'summary','Saved shortcuts absent from this sample · '+absent.length)
+    el(stale,'p','A source may be offline. Only select addresses whose customization you want to forget on Save.')
+    for(const url of absent)check(stale,'Forget '+url,false,on=>{
+      if(on)delete next.apps[url]
+      else next.apps[url]=structuredClone(prefs.apps[url])
+    })
+  }
   if(!items.length)el(p,'p','No service addresses available. Check Connections in Settings.')
   el(p,'small','Status describes the linked container. Web availability is untested.')
   saveControl(p,next)
@@ -207,16 +256,32 @@ let rearranging=false
 function arrange(p){
   const items=sortedApps(),next=draft(items)
   const panel=box(p,'arrange')
+  if(items.length>128){
+    el(panel,'p','Up to 128 services can be ordered. Reduce the configured list to arrange shortcuts.')
+    button(panel,'Cancel',()=>{rearranging=false;window.ridgeEditing=false;render()})
+    return
+  }
   el(panel,'strong','Arrange shortcuts')
-  el(panel,'small','Drag a grip or use the arrows. Save to share this order.')
+  el(panel,'p','Drag a shortcut or use the arrows to move it. Save to share the order across devices.')
+  const undo=[],feedback=el(panel,'small','')
+  feedback.setAttribute('role','status')
+  const revert=button(panel,'Undo move',()=>{
+    const last=undo.pop()
+    if(last)move(last[0],last[1],true)
+  })
+  revert.disabled=true
   const grid=box(panel,'appgrid')
   let from=-1
-  function move(a,b){
+  function move(a,b,back=false){
     if(a<0||b<0||b>=items.length||a===b)return
+    if(!back)undo.push([b,a])
+    revert.disabled=!undo.length
     items.splice(b,0,...items.splice(a,1))
     items.forEach(({r},i)=>next.apps[r.url].order=i)
     paint()
-    grid.querySelector('[data-index="'+b+'"] button')?.focus()
+    const moved=grid.querySelector('[data-index="'+b+'"] button')
+    moved?.focus()
+    feedback.textContent=moved?.ariaLabel||''
   }
   function paint(){
     grid.replaceChildren()
@@ -224,7 +289,18 @@ function arrange(p){
     for(const [j,item] of visible.entries()){
       const {r}=item,index=items.indexOf(item)
       const tile=box(grid,'shortcut movable')
-      const grip=button(tile,'⠿ '+(item.p?.name||r.name),()=>{})
+      const grip=button(tile,'',()=>{})
+      const preview=document.createDocumentFragment()
+      entry(preview,r,item.i,true)
+      grip.append(...preview.firstChild.childNodes)
+      const title=grip.querySelector('.appname').textContent
+      grip.title=title+' · '+r.url
+      grip.ariaLabel=title+', position '+(j+1)+' of '+visible.length
+      grip.onkeydown=e=>{
+        if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+        e.preventDefault()
+        move(index,items.indexOf(visible[j+(e.key==='ArrowLeft'?-1:1)]))
+      }
       grip.style.touchAction='none'
       grip.onpointerdown=e=>{
         if(e.button!==0)return
@@ -244,12 +320,12 @@ function arrange(p){
       const bar=box(tile,'stack')
       for(const [d,label] of [[-1,'←'],[1,'→']]){
         const b=button(bar,label,()=>move(index,items.indexOf(visible[j+d])))
-        b.disabled=!visible[j+d];b.ariaLabel=(d<0?'Move earlier · ':'Move later · ')+r.name
+        b.disabled=!visible[j+d];b.ariaLabel=(d<0?'Move earlier · ':'Move later · ')+title
       }
     }
   }
   paint();saveControl(panel,next)
-  button(panel,'Cancel',()=>{rearranging=false;render()})
+  button(panel.lastElementChild,'Cancel',()=>{dirty=()=>false;rearranging=false;window.ridgeEditing=false;render()})
 }
 function markdown(p,text){
   p.replaceChildren()

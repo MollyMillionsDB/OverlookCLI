@@ -42,6 +42,7 @@ function icon(p,i){
   path.setAttribute('d',shapes[i]);svg.append(path);node.append(svg)
 }
 function go(next,page){
+  if(!leaveDraft())return false
   if(page!=='Projects')selectedProject=''
   message('')
   rearranging=false;window.ridgeEditing=false
@@ -50,10 +51,11 @@ function go(next,page){
   if(next==='Home'&&window.ridgeLatest?.generated>imported?.generated&&mode!=='Stale')activate(window.ridgeLatest)
   else render()
   window.scrollTo(0,0)
+  return true
 }
 function jump(n){
   if(['Projects','Transmission'].includes(n))views.delete(n)
-  go(owner(n),n)
+  return go(owner(n),n)
 }
 function tick(){
   const time=new Date(),hour=time.getHours()
@@ -134,7 +136,7 @@ function lookup(){
   }
   for(const item of data.checks.filter(r=>['unit','container'].includes(r.kind)&&r.name.toLowerCase().includes(q)).slice(0,12)){
     button(results,item.kind+' · '+item.name,()=>{
-      jump('Inventory')
+      if(!jump('Inventory'))return
       const filter=$('#stage input');filter.value=item.name;filter.oninput()
     })
   }
@@ -295,9 +297,11 @@ function status(){
   apply.hidden=!isLive
   if(isLive){const b=$('.tools button.active');apply.disabled=!b||b.disabled;apply.textContent=b?.textContent||'Refresh'}
 }
-apply.onclick=()=>$('.tools button.active')?.click()
+apply.onclick=()=>{if(!window.ridgeDirty())$('.tools button.active')?.click()
+  else message('Your draft is still here. Save or reload saved settings before refreshing.')}
 new MutationObserver(status).observe($('header'),{subtree:true,childList:true,characterData:true})
 window.drawAssembly=()=>{
+  dirty=()=>false
   const front=tab==='Home'
   document.title='Overlook · '+(front?'Home':current==='Launcher'?'Services':current)
   document.body.dataset.layout='ridge'

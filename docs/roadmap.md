@@ -201,3 +201,6 @@ the QA-22 portion of R4. Next isolate slow reads in D4 before DA.
 
 D4 scheduling isolation implemented. DA and PA await independent verification.
 Continue with R1 and S1 on synthetic state. No live edits.
+
+R1, S1 and R4 implemented. Keep VA open for integrated review. R2 still
+requires PA. R6, R7, R8 and R5 can proceed independently.

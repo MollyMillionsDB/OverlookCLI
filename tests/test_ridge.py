@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from dashboard.knowledge import knowledge, project_tasks, split_note
-from dashboard.live import Server, handler
+from dashboard.live import Server, handler, State
 from dashboard.ridge import Conflict, Library, Store, change, preferences
 
 NOTE = "---\nvisibility: normal\n---\n## Checklist\n- [ ] First\n- [x] Second\n## Other\nKeep me\n"
@@ -17,6 +17,31 @@ PATH = "40-49 Example/42 Example/"+NAME+".md"
 
 
 class RidgeTests(unittest.TestCase):
+    def test_preference_limits_and_default_pins(self):
+        ids = [f"42.{i:02}" for i in range(50)]
+        state = State({"project_priority": [ids[0], *ids]}, None)
+        state.data["history"] = [{"at": 1}]
+        self.assertEqual(json.loads(state.export(1))["sources"]["priority"], ids[:30])
+        preferences({"pins": ids[:30]})
+        with self.assertRaises(ValueError):
+            preferences({"pins": ids[:31]})
+        apps = {f"https://node{i}.invalid/": dict(show=False, name="", icon="", order=i)
+                for i in range(128)}
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp))
+            saved = store.save(dict(version="", prefs=dict(apps=apps)))
+            if os.name != "posix":
+                reader = patch("dashboard.ridge.private", side_effect=lambda path, limit: path.read_text(encoding="utf-8"))
+                reader.start()
+                self.addCleanup(reader.stop)
+            self.assertEqual(Store(Path(tmp)).read(), saved)
+            with self.assertRaises(ValueError):
+                preferences(dict(apps={**apps, "https://extra.invalid/": next(iter(apps.values()))}))
+            large = {url: dict(row, name="界"*64) for url, row in apps.items()}
+            with self.assertRaises(ValueError):
+                store.save(dict(version=saved["version"], prefs=dict(apps=large)))
+            self.assertEqual(store.read(), saved)
+
     def test_projected_rows_and_exact_edits(self):
         prefix = "\ufeff---  \r\ninternal: CANARY\r\n--- \r\n## Checklist\r\n"
         tail = "\r\n## Other\r\n- [ ] Keep"

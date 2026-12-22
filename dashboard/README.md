@@ -330,7 +330,7 @@ private launcher. Use the existing rc7 CLI. No persistent deployment.
   Check the destination on hover. A shortcut does not confirm availability.
   Use route overrides for titles, aliases and known backend associations.
 - Home projects are in progress. Optional private `project_priority` is an
-  ordered list of up to 50 topic numbers such as `["42.12"]`. Then sort by
+  ordered list of up to 30 unique topic numbers such as `["42.12"]`. Then sort by
   optional explicit `last_activity` (YYYY-MM-DD), excerpt availability and
   index order. No Git timestamp inference. Only configured sections can
   be read. Other items show index metadata. Search accepts 4212 or 42.12.
@@ -451,3 +451,14 @@ travel through stdin. The server publishes completed reads alongside the
 latest host reports and keeps the previous timestamp on failure. Startup
 can show partial results before all sources return. Shutdown may wait for
 running reads. Native sampling and the offline capture remain unchanged.
+
+### Editing shared preferences
+
+Save applies to other devices. Refresh holds an unsaved draft, navigation
+offers a choice, and Reload replaces a draft only after confirmation and
+a successful read. On a conflict, copy the edits before reloading. The
+server retains at most 128 shortcut preferences and 24 KiB of state. New
+unmodified Services cards do not take slots. Absent shortcuts are retained
+until explicitly forgotten in Services. Ordering writes all positions.
+Drag an icon or use the arrow controls or keyboard arrows, then Save.
+Undo reverses a move. Cancel leaves the saved order unchanged.

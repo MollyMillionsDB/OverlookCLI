@@ -1072,8 +1072,8 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
       if(!sample.live||!Number.isFinite(sample.generated)||Math.abs(Date.now()/1000-sample.generated)>90)throw Error()
       latest=sample
       refresh.disabled=false;refresh.textContent='Refresh'
-      if(offline||!imported||(document.body.classList.contains('front')&&!window.ridgeEditing)||(!window.ridgeEditing&&!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
-        !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover')))activate(latest)
+      if(!window.ridgeDirty?.()&&(offline||!imported||(document.body.classList.contains('front')&&!window.ridgeEditing)||(!window.ridgeEditing&&!$('#pair').value&&['Overview','Host & capacity','History','Monitoring','Attention'].includes(current)&&
+        !$('#stage :focus')&&!$('#stage details:not([open]) details[open]')&&!$('#stage canvas:hover'))))activate(latest)
       else { $('header .tag').textContent='View held · Refresh for latest';window.ridgeLatest=latest }
       offline=false;lastContact=new Date().toLocaleString()
       contact.textContent=''
@@ -1081,7 +1081,7 @@ if(location.origin==='http://127.0.0.1:8765'&&/^\/[0-9a-f]{32}\/$/.test(location
       refresh.disabled=false;refresh.textContent='Reconnect'
       $('header .tag').textContent='Disconnected · current state unknown'
       contact.textContent=(lastContact?'Last fresh response · '+lastContact:'No fresh response yet')+' · Retrying every 15 seconds'
-      if(imported&&!offline){$('#scenario').value='Stale';render()}
+      if(imported&&!offline&&!window.ridgeDirty?.()){$('#scenario').value='Stale';render()}
       offline=true
     }finally{busy=false;updateAges();timer=setTimeout(poll,15000)}
   }

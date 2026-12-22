@@ -84,7 +84,7 @@ class Store:
         if request["version"] != self.read()["version"]:
             raise Conflict()
         state = dict(version=secrets.token_hex(12), prefs=preferences(request["prefs"]))
-        raw = json.dumps(state, ensure_ascii=False).encode()
+        raw = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
         if len(raw) > 24576:
             raise ValueError()
         temp = tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False)

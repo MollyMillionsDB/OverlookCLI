@@ -138,3 +138,12 @@ A failed transfer retains the old observation time and subsequently recovers.
 The catalog and error canaries stay private. The Linux smoke test uses a
 temporary empty proxy directory. Real host timing and resource use remain
 part of DA.
+
+### R1, S1 and R4 implementation evidence
+
+QA-01/05/06/15/22 have synthetic coverage for held refresh, cancelled
+and confirmed navigation, stale save, alias search, sparse customizations,
+explicit retirement, 30/31 pins, 128/129 addresses and oversized state.
+Rendered Ridge checks include labelled Home controls, retained icons, drag,
+keyboard movement across rows, undo and cancel. Confirm shared persistence
+and touch interaction on actual devices at acceptance.
