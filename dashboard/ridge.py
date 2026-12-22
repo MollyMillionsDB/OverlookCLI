@@ -10,7 +10,7 @@ import tempfile
 from urllib.parse import quote
 
 from .git_source import run
-from .knowledge import metadata
+from .knowledge import split_note, task_rows
 
 
 class Conflict(Exception):
@@ -75,8 +75,10 @@ class Store:
             state = json.loads(private(self.path, 24576))
         except FileNotFoundError:
             return dict(version="", prefs={})
-        preferences(state["prefs"])
-        return state
+        if not isinstance(state, dict) or not isinstance(state.get("version"), str) or not re.fullmatch(
+                r"[0-9a-f]{24}", state["version"]):
+            raise ValueError()
+        return dict(version=state["version"], prefs=preferences(state.get("prefs")))
 
     def save(self, request):
         if request["version"] != self.read()["version"]:
@@ -85,22 +87,30 @@ class Store:
         raw = json.dumps(state, ensure_ascii=False).encode()
         if len(raw) > 24576:
             raise ValueError()
-        with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as f:
-            f.write(raw)
+        temp = tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False)
         try:
-            os.replace(f.name, self.path)
+            with temp as f:
+                if f.write(raw) != len(raw):
+                    raise OSError("Incomplete preference write")
+            os.replace(temp.name, self.path)
         finally:
-            Path(f.name).unlink(missing_ok=True)
+            Path(temp.name).unlink(missing_ok=True)
         return state
 
 
 def change(text, heading, req):
     # Only flat checklist rows in one uniquely delimited section.
-    lines = text.splitlines(keepends=True)
-    (start,) = [i for i, line in enumerate(lines) if line.rstrip() == "## "+heading]
+    _, body = split_note(text)
+    prefix = text[:len(text)-len(body)]
+    if len(text.encode()) >= 8188:
+        raise ValueError()
+    lines = body.splitlines(keepends=True)
+    (start,) = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == "## "+heading]
     end = next((i for i in range(start+1, len(lines)) if re.match(r"^#{1,2} ", lines[i])), len(lines))
-    rows = [i for i in range(start+1, end) if re.match(r"^- \[[ xX]\] .+", lines[i])]
-    if any(line.startswith(("\x60\x60\x60", "~~~")) for line in lines[start:end]):
+    rows = [start+1+i for i in task_rows(lines[start+1:end])]
+    if (len("".join(lines[start:end])) >= 3000
+            or any(line.lstrip().startswith(("\x60\x60\x60", "~~~")) for line in lines[:end])
+            or any(re.match(r"^\s+- \[[ xX]\]", line) for line in lines[start:end])):
         raise ValueError()
     newline = "\r\n" if "\r\n" in lines[start] else "\n"
     op = req["op"]
@@ -123,12 +133,14 @@ def change(text, heading, req):
         elif op == "remove":
             lines.pop(i)
         elif op == "edit":
-            lines[i] = lines[i][:6]+title+newline
+            lines[i] = lines[i][:6]+title+lines[i][len(lines[i].rstrip("\r\n")):]
         else:
             raise ValueError()
-    if len("".join(lines).encode()) >= 8192 or len("".join(lines[start:end+1])) >= 3000:
+    updated = prefix+"".join(lines)
+    end += (op == "add") - (op == "remove")
+    if len(updated.encode()) >= 8188 or len("".join(lines[start:end])) >= 3000:
         raise ValueError()
-    return "".join(lines)
+    return updated
 
 
 def commit_task(config, path, sha, text):
@@ -178,12 +190,13 @@ class Library:
         if int(run(self.repo, "cat-file", "-s", spec, timeout=2)) > 65536:
             raise ValueError()
         text = run(self.repo, "cat-file", "blob", spec, timeout=2).decode()
-        if metadata(text.lstrip("\ufeff")).get("visibility", "normal") != "normal":
+        fields, body = split_note(text)
+        if fields.get("visibility", "normal") != "normal":
             raise PermissionError()
         if not edit:
             if self.config.get("read_notes") is not True:
                 raise PermissionError()
-            return dict(body=re.sub(r"\A\ufeff?---\r?\n.*?\r?\n---(?:\r?\n|$)", "", text, count=1, flags=re.S))
+            return dict(body=body)
         if (self.config.get("task_writer") is not True or name != self.config.get("task_document")
                 or path != self.config.get("task_path")):
             raise PermissionError()

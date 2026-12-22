@@ -86,7 +86,11 @@ and privacy/security. Combine roles where appropriate. When delegation is
 authorized, give reviewers the intended outcomes and safe inputs before sharing
 the implementer's conclusions. Reproduce findings, resolve disagreements with
 evidence and record remaining uncertainty. Disclose missing independence.
-Routine changes do not require a reviewer group.
+Use a single agent for routine work. Before launching an authorized group,
+tell the owner how many agents will participate, what each will check, why
+independent review adds value and that parallel work may consume more of
+the usage allowance. Give advance notice again if the scope expands.
+Avoid unsupported cost estimates. This notice adds no new approval gate.
 
 Report what changed, how it was checked, where it ran and what remains unknown.
 Distinguish implementation, automated checks, interactive inspection, independent

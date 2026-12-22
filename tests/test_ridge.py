@@ -7,6 +7,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from dashboard.knowledge import knowledge, project_tasks, split_note
 from dashboard.live import Server, handler
 from dashboard.ridge import Conflict, Library, Store, change, preferences
 
@@ -16,6 +17,88 @@ PATH = "40-49 Example/42 Example/"+NAME+".md"
 
 
 class RidgeTests(unittest.TestCase):
+    def test_projected_rows_and_exact_edits(self):
+        prefix = "\ufeff---  \r\ninternal: CANARY\r\n--- \r\n## Checklist\r\n"
+        tail = "\r\n## Other\r\n- [ ] Keep"
+        first = "- [ ] \r\n- [ ] Same\r\n- [X] Done\r\n- [ ]    \r\n"
+        text = prefix + first + "- [ ] Same" + tail
+        index = "[home](40-49 Example/Home.md)\n[sub](40-49 Example/"+NAME+".md)"
+
+        def read(root, rel, limit):
+            if rel == "INDEX.md":
+                return index
+            return text if rel.endswith(NAME+".md") else "---\nvisibility: normal\n---\n"
+
+        doc = knowledge(Path.cwd(), ["40-49"], {"42.12": "Checklist"}, read)["docs"][NAME]
+        self.assertNotIn("CANARY", doc)
+        self.assertEqual(project_tasks(doc), "- [ ] Same\n- [X] Done\n- [ ] Same")
+        for op, expected in (("edit", "- [ ] Revised"), ("toggle", "- [x] Same"),
+                             ("add", "- [ ] Same\r\n- [ ] Revised"), ("remove", None)):
+            with self.subTest(op=op):
+                req = dict(op=op, index=2, title="Revised")
+                self.assertEqual(change(text, "Checklist", req),
+                                 prefix + first + (expected + tail if expected else tail[2:]))
+                nested = text.replace(first, "  - [ ] Child\r\n" + first)
+                with self.assertRaises(ValueError):
+                    change(nested, "Checklist", dict(req, index=0))
+        single = "## Checklist\n- [ ] Last"
+        self.assertEqual(change(single, "Checklist", dict(op="edit", index=0, title="New")),
+                         "## Checklist\n- [ ] New")
+
+    def test_header_boundary(self):
+        for opener in ("---", "---  ", "\ufeff---\t", "  ---"):
+            for nl in ("\n", "\r\n"):
+                note = nl.join([opener, "internal: CANARY", "---", "Body", "---", "End"])
+                self.assertEqual(split_note(note), ({"internal": "CANARY"}, nl.join(["Body", "---", "End"])))
+                with self.assertRaises(ValueError):
+                    split_note(opener + nl + "internal: CANARY")
+
+    def test_saved_envelope(self):
+        state = dict(version="a"*24, prefs={"light": "Auto"})
+        with tempfile.TemporaryDirectory() as root:
+            store = Store(Path(root))
+            with patch("dashboard.ridge.private", return_value=json.dumps(dict(state, extra="CANARY"))):
+                self.assertEqual(store.read(), state)
+            for bad in [None, {}, dict(state, version="CANARY"), dict(state, prefs={"extra": 1})]:
+                with patch("dashboard.ridge.private", return_value=json.dumps(bad)):
+                    with self.assertRaises(ValueError):
+                        store.read()
+
+    def test_save_interruptions(self):
+        factory = tempfile.NamedTemporaryFile
+        for failure in ("write", "short", "close", "replace"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as root:
+                store = Store(Path(root))
+                old = store.save(dict(version="", prefs={}))
+                original = store.path.read_bytes()
+
+                def temporary(**kw):
+                    f = factory(**kw)
+                    if failure == "write":
+                        f.write = unittest.mock.Mock(side_effect=OSError())
+                    elif failure == "short":
+                        f.write = unittest.mock.Mock(return_value=1)
+                    elif failure == "close":
+                        wrapper = unittest.mock.MagicMock()
+                        wrapper.name = f.name
+                        wrapper.__enter__.return_value = f
+
+                        def fail_close(*args):
+                            f.close()
+                            raise OSError()
+                        wrapper.__exit__.side_effect = fail_close
+                        return wrapper
+                    return f
+
+                with patch("dashboard.ridge.private", return_value=original.decode()), \
+                        patch("dashboard.ridge.tempfile.NamedTemporaryFile", temporary), \
+                        patch("dashboard.ridge.os.replace", side_effect=OSError()) as replace:
+                    with self.assertRaises(OSError):
+                        store.save(dict(old, prefs={"light": "Day"}))
+                    self.assertEqual(replace.call_count, int(failure == "replace"))
+                self.assertEqual(store.path.read_bytes(), original)
+                self.assertEqual(list(Path(root).iterdir()), [store.path])
+
     def test_scope_and_conflict(self):
         rev = "a"*40
         catalog = dict(revision=rev, _catalog={NAME: PATH})

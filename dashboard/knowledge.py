@@ -19,15 +19,17 @@ def read_note(root, relative, limit):
         return stream.read(limit).decode("utf-8-sig", "ignore")
 
 
-def metadata(text):
+def split_note(text):
     """Only accept uncomplicated top-level scalars, fail closed on ambiguity."""
-    lines = text.splitlines()
+    text = text.removeprefix("\ufeff")
+    lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
-        return {}
+        return {}, text
     fields = {}
-    for line in lines[1:]:
-        if line == "---":
-            return fields
+    for i, line in enumerate(lines[1:], 2):
+        line = line.rstrip("\r\n")
+        if line.strip() == "---":
+            return fields, "".join(lines[i:])
         if not line.strip() or line.lstrip().startswith("#") or line.lstrip().startswith("- "):
             continue
         match = re.fullmatch(r"([a-zA-Z0-9_-]+):\s*(.*)", line)
@@ -39,6 +41,24 @@ def metadata(text):
             raise ValueError()
         fields[key] = value.strip().strip("'\"")
     raise ValueError()
+
+
+def metadata(text):
+    return split_note(text)[0]
+
+
+def task_rows(lines):
+    """Use the same dense, flat row numbering in projections and edits."""
+    for i, line in enumerate(lines):
+        if re.match(r"^- \[[ xX]\] \s*\S", line):
+            yield i
+
+
+def project_tasks(doc):
+    if doc is None:
+        return None
+    lines = doc.splitlines()
+    return "\n".join(lines[i] for i in task_rows(lines))
 
 
 def knowledge(root, areas, sections, reader=read_note, catalog=None):
@@ -71,7 +91,7 @@ def knowledge(root, areas, sections, reader=read_note, catalog=None):
             break
         try:
             text = reader(root, rel, 8192)
-            fields = metadata(text)
+            fields, body = split_note(text)
             if fields.get("visibility", "normal" if subject else "") != "normal":
                 continue
             if not subject:
@@ -98,9 +118,9 @@ def knowledge(root, areas, sections, reader=read_note, catalog=None):
                     items[-1]["next"] = action
             section = sections.get(name[:5])
             if section and len(docs) < 12:
-                match = re.search(r"^## "+re.escape(section)+r"\r?\n(.*?)(?=^#{1,2} |\Z)", text, re.M | re.S)
-                if match and (match.end() < len(text) or len(text.encode()) < 8188):
-                    docs[name] = "## "+section+"\n"+match[1].strip()[:3000]
+                match = re.search(r"^## "+re.escape(section)+r"\r?\n(.*?)(?=^#{1,2} |\Z)", body, re.M | re.S)
+                if match and (match.end() < len(body) or len(text.encode()) < 8188):
+                    docs[name] = "## "+section+"\n"+match[1].strip("\r\n")[:3000]
         except TimeoutError:
             raise
         except (OSError, ValueError):

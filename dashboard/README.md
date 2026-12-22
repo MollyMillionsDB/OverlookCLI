@@ -382,6 +382,20 @@ authority. Do not enable before a separate permissions and recovery review.
 On conflict, reload and inspect the latest revision before retrying.
 No writer credentials belong in the launcher or browser.
 
+Note reads and section previews share the same metadata boundary. A header
+starts on the first line with three dashes, allowing surrounding whitespace
+and an initial UTF-8 BOM. An unclosed header prevents reading the note.
+Checklist numbering includes only nonempty top-level checkbox rows. Blank
+rows are preserved in the file. The experimental writer refuses nested
+checkboxes, ambiguous headings, fences through the section and edits outside
+the preview bounds (under 8188 bytes per note and 3000 characters per section
+including its heading). Use the source editor for those cases.
+
+Preference reads expose only the validated revision and preferences. A missing
+file starts with defaults. If the file is invalid, preserve it for inspection
+and restore a known good private copy before retrying. Failed writes leave the
+previous version in place and clean up temporary files on handled exceptions.
+
 ### Refinement preview (9M.11–21)
 
 Use Services to customize each card inline. Save the catalogue to apply

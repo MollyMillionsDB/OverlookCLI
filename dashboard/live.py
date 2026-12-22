@@ -17,6 +17,7 @@ from overlook.routes import inventory
 from .build import build
 from .ridge import Conflict, Library, Store
 from .git_source import sync
+from .knowledge import project_tasks
 from .providers import rpc, headlines
 from .review import bounded, services
 from .sample import project, counters, record, FIELDS
@@ -186,8 +187,7 @@ class State:
                             and (Path.home()/".config/overlook/task-token").is_file())
             if c.get("task_document"):
                 doc = (src.get("kb") or {}).get("docs", {}).get(c["task_document"])
-                src["tasks"] = None if doc is None else "\n".join(
-                    s for s in doc.splitlines() if s.startswith(("- [ ] ", "- [x] ", "- [X] ")))
+                src["tasks"] = project_tasks(doc)
         if c.get("nginx"):
             source("proxy", 300, 8, lambda: inventory(c["nginx"]))
         if c.get("rpc"):

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from .build import build
-from .knowledge import knowledge
+from .knowledge import knowledge, project_tasks
 from .providers import headlines, rpc
 from .sample import project, counters, record
 
@@ -89,7 +89,7 @@ def checklist(path):
     if len(raw) > 16384:
         raise ValueError()
     text = raw.decode()
-    return "\n".join(line for line in text.splitlines() if line.startswith(("- [ ] ", "- [x] ", "- [X] ")))
+    return project_tasks(text)
 
 
 def supplement(config, errors=None):
@@ -102,8 +102,7 @@ def supplement(config, errors=None):
                                                  config.get("sections", {})), 12, errors, "kb")
     if config.get("task_document"):
         doc = (sources.get("kb") or {}).get("docs", {}).get(config["task_document"])
-        sources["tasks"] = None if doc is None else "\n".join(
-            line for line in doc.splitlines() if line.startswith(("- [ ] ", "- [x] ", "- [X] ")))
+        sources["tasks"] = project_tasks(doc)
     if config.get("rpc"):
         sources["rpc"] = bounded(lambda: rpc(config["rpc"], config.get("auth")), 10)
     if config.get("tracker"):

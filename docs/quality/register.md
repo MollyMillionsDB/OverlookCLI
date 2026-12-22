@@ -24,6 +24,19 @@ before prioritizing changes. They are starting points for the audit.
 | QA-05 | Settings, open | Home controls name widgets without explaining the effect of enabling them. | Predict the change from the label, then verify Home and the scope of the saved preference. |
 | QA-06 | Shortcuts, open | The ordering view replaces familiar icons with wrapping labels and repeated controls. | Check recognition, reordering, cancellation and saved order with long names and keyboard or touch. |
 
+## Integrity retest (P1 and P2)
+
+[Regression tests](../../tests/test_ridge.py) on Windows with Python 3.14
+verified QA-07 and QA-08 using exact checklist replacements, duplicate
+titles, blank and nested rows, header variations and an excluded marker.
+Both original probes passed. An isolated Edge session selected the second
+duplicate and produced the exact proposed Git content with a simulated writer.
+QA-16 and QA-17 verified envelope filtering, rejection of malformed revisions,
+and preservation of the old file and directory on write, short write, close
+and replace errors. A temporary preference saved and reloaded in Edge.
+The browser fixture used an alternate loopback port and simulated Unix
+private reads. Linux mode checks, live writes and PA acceptance remain separate.
+
 ## Q7a findings
 
 Evidence below is synthetic or source review. No live mutation or disclosure
@@ -32,8 +45,8 @@ task edits and affected private reads until verified. Q8 proposed priorities; th
 
 | ID | Area and state | Evidence and consequence | Closure check |
 | --- | --- | --- | --- |
-| QA-07 | W2, open | The projected checklist strips initial indentation and gives visible rows different indexes from the writer. Toggle or remove can affect a neighbour. | Compare the exact proposed Git diff with the selected row for every operation, including empty, indented and duplicate rows. Reject ambiguity. |
-| QA-08 | P1, open | A header opener with trailing spaces passes metadata parsing but note output includes the header. | One header grammar for both paths. Strip or refuse ambiguous headers. Verify a synthetic excluded marker never appears. |
+| QA-07 | W2, closed in synthetic review | The projected checklist strips initial indentation and gives visible rows different indexes from the writer. Toggle or remove can affect a neighbour. | Compare the exact proposed Git diff with the selected row for every operation, including empty, indented and duplicate rows. Reject ambiguity. |
+| QA-08 | P1, closed in synthetic review | A header opener with trailing spaces passes metadata parsing but note output includes the header. | One header grammar for both paths. Strip or refuse ambiguous headers. Verify a synthetic excluded marker never appears. |
 | QA-09 | P2, open | Failure of the first inventory suppresses export of available host history and prevents optional source refresh. | Export a partial snapshot with separate source ages, then ingest a good inventory and verify recovery. |
 | QA-10 | C3, open | A mount rooted below an export is attributed to a sibling path as observed use. | Test both siblings and a non-root host view. Require the exact root or explicit uncertainty. |
 | QA-11 | C3, open | A parent path query misses a required unmounted descendant even when the exact query finds it. | Resolve the known obligation or expose the scope limitation. Distinguish obligation from attachment. |
@@ -41,8 +54,8 @@ task edits and affected private reads until verified. Q8 proposed priorities; th
 | QA-13 | C1, open | Name and ID selectors for one container return duplicate rows. | Deduplicate identity across output and derived counts without dropping diagnostics. |
 | QA-14 | C4, open | A null container state survives inspection but human rendering expects a state. Bad input can lose good neighbouring checks. | Feed malformed and valid rows together. Keep the neighbour and report a scoped issue in all formats. |
 | QA-15 | S3, open | The service draft serializes every URL including retired entries. 129 entries exceed the save limit. Server priority defaults allow 50 IDs while saves accept 30. | Exercise churn, 30/31 pins, 128/129 URLs, byte limits and unrelated edits. Provide recovery without erasing hidden services. |
-| QA-16 | P1, open | Store.read validates preferences but returns additional top-level keys from the state file. | Return only validated fields and verify a synthetic unknown key cannot reach the client. |
-| QA-17 | S3, open | A simulated temporary file write failure leaves residue before replacement cleanup starts. | Inject write, close and replace failures. Check prior revision and directory contents after each. |
+| QA-16 | P1, closed in synthetic review | Store.read validates preferences but returns additional top-level keys from the state file. | Return only validated fields and verify a synthetic unknown key cannot reach the client. |
+| QA-17 | S3, closed in synthetic review | A simulated temporary file write failure leaves residue before replacement cleanup starts. | Inject write, close and replace failures. Check prior revision and directory contents after each. |
 | QA-18 | F1, open | Loading a different preference revision can retain the previous feed display count. | Change the limit from eight to three in another client. Compare Home after refresh and reload. |
 | QA-19 | W1, open | Home excludes every active pin from Priority documents while In progress only shows four. Further active pins disappear from both previews. | With five active pins, show or explicitly account for each. Check hidden projects and unavailable sources. |
 | QA-20 | H4, open | A synthetic empty bind graph instructs the user to select a service while the selector is disabled. | Replace the impossible instruction with an actionable explanation. Verify restored data enables navigation. |
