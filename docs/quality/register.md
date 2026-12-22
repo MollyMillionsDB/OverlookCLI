@@ -47,3 +47,12 @@ task edits and affected private reads until verified. Q8 assigns final prioritie
 | QA-19 | W1, open | Home excludes every active pin from Priority documents while In progress only shows four. Further active pins disappear from both previews. | With five active pins, show or explicitly account for each. Check hidden projects and unavailable sources. |
 | QA-20 | H4, open | A synthetic empty bind graph instructs the user to select a service while the selector is disabled. | Replace the impossible instruction with an actionable explanation. Verify restored data enables navigation. |
 | QA-21 | P2, unverified | Serial optional source reads may delay unrelated evidence. | Delay one provider with a fake clock and measure other publication ages and recovery against their sampling intervals. |
+
+## Live review
+
+| ID | Area and state | Evidence and consequence | Closure check |
+| --- | --- | --- | --- |
+| QA-22 | S1, open | Global search finds a configured alias that Find a service silently omits. A true miss also leaves an empty list with save controls. The card search index skips aliases. | Search both surfaces by alias and display name. Check duplicate aliases, an unrelated query, explicit no-match feedback and clearing the filter. |
+
+See the [review and proposed priorities](live.md) for all IDs. Existing
+entries retain their original evidence and closure checks.

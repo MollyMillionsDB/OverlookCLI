@@ -1,6 +1,6 @@
 # Software development and quality standard
 
-Version 0.1. Project-local pilot. Use with the [profile](profile.md) and
+Version 0.2. Project-local pilot. Use with the [profile](profile.md) and
 [register](register.md). The [entry questions](../../AGENTS.md) determine
 when this applies. No external documents or private access are required.
 
@@ -59,6 +59,24 @@ Fix in-scope defects and repeat affected checks. When live access is unavailable
 use an isolated representative environment where possible. Identify the exact
 unverified step, its consequence and how to close it. Keep the corresponding
 acceptance decision open. Never use live writes to substitute for safe fixtures.
+
+### When a journey crosses views or data representations
+
+Follow one unfamiliar item through each applicable entry point. Change only
+one identifying property, such as an alias, nesting level or path component.
+Check that search, details and any action still identify the intended item.
+Include a true miss and a way back. If two views intentionally have different
+scope, verify that the interface explains the difference.
+
+For writes, compare the complete before and after fixture with an independently
+specified result, including unchanged neighbours. For restricted reads, check
+the actual output for a synthetic forbidden value after harmless input variations.
+A successful response alone leaves both questions unanswered.
+
+For operational claims, identify the reference, scope and sample window.
+Separate a second native measurement from agreement between displays that
+share a source. State which attributes the comparison can establish and keep
+other claims open.
 
 ## Independent review and closure
 
