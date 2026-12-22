@@ -80,6 +80,7 @@ For QA-10 equal target sets leave path attribution untested. These checks
 distinguish the known failures without requiring a new checklist for every
 edit. Validate the rules prospectively during repairs.
 
-Owner decision pending. Recommend approving orders 1 and 2 first, retaining
-the remaining findings for explicit scope decisions. No product changes or
-deployment are approved by this review.
+Owner scope decision received 2026-12-22. The priority table above is historical
+assessment, not a separate execution stream. Follow the approved allocation in
+[the roadmap](../roadmap.md). Isolated development is approved; deployment
+and live task writes remain separately gated.

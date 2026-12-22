@@ -109,9 +109,55 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
   throughout each workstream. Q1–Q6 established the
   [cases](quality/journeys.md), [design comparison](quality/references.md)
   and [review procedure](quality/review.md). The [Q7a assessment](quality/offline.md)
-  identified open defects. Q7b and Q7c require the
-  live lab for interaction and reconciliation. Q8 prioritizes findings.
-  Q9 revises the standard before the owner confirms the repair scope.
+  identified open defects. Q7b browser review and Q7c bounded reconciliation are documented in
+  [live review](quality/live.md). Independent host checks remain open for
+  release validation. Q8 and Q9 completed; standard v0.2 and owner GO recorded.
 - 9N code, security and performance review before 9O deployment approval.
   Keep native scheduling and notifications unchanged. Retained alert
   transitions need historical evidence in step 10.
+
+## Current execution plan
+
+## Approved workstream allocation (2026-12-22)
+
+The owner approved scope (GO) after Q9. Findings belong to product workstreams, not a separate corrective initiative. Task IDs match the revised Gantt.
+
+| Stream | Task | Findings |
+| --- | --- | --- |
+| Discovery | D1 | QA-14 |
+| Discovery | D2 | QA-10, QA-11, QA-12 |
+| Discovery | D3 | QA-13 |
+| Discovery | D4 | QA-09, QA-21 (measure before redesign) |
+| Discovery | DA | QA-04 regression |
+| Data integrity and privacy | P1 | QA-07, QA-08 |
+| Data integrity and privacy | P2 | QA-16, QA-17 |
+| Dashboard views | R1 | QA-01, QA-15 |
+| Dashboard views | S1 | QA-05 |
+| Dashboard views | R4 | QA-06, QA-22 |
+| Dashboard views | R7 | QA-20 |
+| Dashboard views | R8 | QA-19 |
+| Integrations | R2, F1 | QA-02, QA-18 |
+| Integrations | R5 | QA-03, direct link required; bounded embed trial |
+| Deferred items | X1 | QA-03 remaining embedding work, only if deferred |
+
+R2 provides generic RSS connection add/test/edit/remove, optional authentication
+including URL keys/tokens, enable/disable, refresh intervals and presentation
+settings. Research established feed managers; test public and authenticated
+unfamiliar feeds, failures and recovery. Keep credentials server-side, redact
+secret-bearing URLs and logs, bound fetches and redirects, and enforce an
+explicit destination policy against unintended network access. Do not weaken
+existing service protections. TorrentLeech is an example, not the specification.
+
+R5 is P2: reliable direct access is required, successful embedding is not.
+If disproportionate, record the reason and defer remaining embedding to X1
+after snapshot history acceptance. No deferred enhancement blocks core release.
+
+Discovery (D1–D4, R3) and integrity (P1–P2) can start independently after GO.
+DA follows discovery tasks; PA follows P1/P2. R1 follows P2, S1 follows R1,
+R4 follows S1/R3, R6 follows D1/D4, R7 follows D2, R8 follows P1.
+VA follows R4/R6/R7/R8. R2 follows S1/PA, F1 follows R2, R5 follows R3;
+IA follows F1/R5 (direct link and disposition, not embedding success).
+V1/V2 follow DA/PA/VA/IA; V3 follows V1/V2 and includes independent host
+reconciliation outstanding from Q7c. SHIP requires V3 and owner approval.
+P10/H1/HA follow SHIP in sequence; conditional X1 follows HA.
+No production deployment or live task writes authorized by GO.
