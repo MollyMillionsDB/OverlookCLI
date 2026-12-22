@@ -403,14 +403,18 @@ function coverage(p){
     if(proxy.issues?.length)el(panel,'p',proxy.issues.join(', '),'warn')
   }
   const mapped=new Set(links.map(entry=>entry[imported?3:4]).filter(Boolean))
-  const unmapped=all.filter(c=>!mapped.has(c.name)).map(c=>c.name)
-  const unmatched=[...mapped].filter(name=>!all.some(c=>c.name===name))
-  detail(p,'Launcher · '+links.length+' URLs · '+unmapped.length+' containers without confirmed links',{
-    unclassified:unmapped.join(', ')||'None observed','configured but unseen':unmatched.join(', ')||'None observed'})
+  const inventory=all.filter(c=>!c.observation)
+  const unmapped=inventory.filter(c=>!mapped.has(c.name)).map(c=>c.name)
+  const unmatched=[...mapped].filter(name=>!inventory.some(c=>c.name===name))
+  if(data.coverage.docker?.status!=='ok')
+    line(p,'Container link coverage',absence('docker'),'warn')
+  else
+    detail(p,'Launcher · '+links.length+' URLs · '+unmapped.length+' containers without confirmed links',{
+      unclassified:unmapped.join(', ')||'None observed','configured but unseen':unmatched.join(', ')||'None observed'})
   if(unmapped.length){
     const group=section(p,'Containers without confirmed URL mappings',unmapped.length)
     el(group,'small','A shortcut can exist without a known backend. Supporting containers may have no browser interface.')
-    for(const c of all)if(!mapped.has(c.name))detail(group,c.name+' · '+(c.project||'Unclassified'),facts(c))
+    for(const c of inventory)if(!mapped.has(c.name))detail(group,c.name+' · '+(c.project||'Unclassified'),facts(c))
   }
   for(const row of data.audit||[])detail(p,row.domain.replaceAll('_',' ')+' · '+row.assessment,row)
   if(data.audit?.length)el(p,'p','This comparison uses an additional inventory pass. Changes between samples are possible.','muted')
@@ -418,11 +422,11 @@ function coverage(p){
   el(p,'small','Comparisons are point-in-time. Unit files may include templates and aliases. A missing link is not a service failure.')
   if(data.version)line(p,'Installed CLI',data.version)
   const later=all.filter(c=>c.observation)
-  if(later.length)line(p,'Usage only · possible inventory change',later.map(c=>c.name).join(', '),'warn')
+  if(later.length)line(p,'Usage sample only · inventory unconfirmed',later.map(c=>c.name).join(', '),'warn')
   if(data.scope){
     detail(p,'Scope · mounted namespaces',data.scope.mounts)
     detail(p,'Scope · broad search',data.scope.inventory)
-    line(p,'Inventory captured',localTime(data.inventory_at))
+    line(p,'Inventory captured',data.inventory_at==null?absence('docker'):localTime(data.inventory_at))
   }
   const sources=section(p,'Data sources',Object.keys(data.sources||{}).length,true)
   for(const [name,value] of Object.entries(data.sources||{}))

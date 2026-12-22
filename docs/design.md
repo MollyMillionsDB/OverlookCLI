@@ -104,12 +104,16 @@ Never equate a selected subset or a successful empty result with no dependents.
 - `declared_bind`: Docker host source/destination/mode, including stopped
   containers; overlapping ancestor binds do not prove payload use.
 - `observed_mount`: uniquely matched live NFS/FUSE namespace identity.
+  Resolve the relative mount root below the host target. An NFS export suffix
+  can also identify the subtree. Conflicting suffixes yield no observed edge.
+  The mount inventory itself continues to list candidate mount points.
 - `inferred_via_shared_view`: an input bind overlapping the query plus a
   uniquely matched FUSE view on a writable shared/rshared output bind,
   and another container declaring a bind to that view or descendant. This is
   a potential chain, not proof of producer ownership, use, or live consumer state.
 - `required_mount`, `bound_mount`, `wanted_mount`, `ordering_mount`: separate
   systemd dependency properties referencing query/descendant mount units.
+  Decode canonical escaped systemd names independently of current attachment.
   Ordering alone does not establish a requirement. `required_path` and
   `wanted_path` are unambiguous lexical RequiresMountsFor/WantsMountsFor paths.
 - `configuration_reference`: overlapping Compose directory/config-file label,
@@ -217,3 +221,12 @@ in the temporary page policy. Explicit navigation loads that application
 with its own permissions. The CLI has no network or control role.
 No browser-provided feed addresses, private links or credentials flow
 through the preference endpoint. Navigation history is memory-only.
+
+## Discovery failure boundaries
+
+A malformed Docker state or restart count rejects that inspection only.
+Count successful inspections by container ID. Keep the first observation
+and report a change if another selector returns different data for that ID.
+An unavailable inventory does not suppress host history or prevent optional
+reads after the first inventory attempt. Coverage reports usage-only evidence
+separately. Optional reads still run serially and can delay publication.

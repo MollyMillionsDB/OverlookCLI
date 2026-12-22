@@ -212,7 +212,7 @@ class RefinementTests(unittest.TestCase):
         from overlook.collectors.containers import inspect, FIELDS
         from unittest.mock import Mock
         session = Mock()
-        fields = dict(id="sample", name="/app", pid=42, state="running")
+        fields = dict(id="sample", name="/app", pid=42, state="running", restarts=0)
         for reason in ("configured", "absent", "disabled"):
             session.run.return_value = "\t".join([json.dumps(fields.get(k)) for k in FIELDS]+[
                 json.dumps({"check": reason}), "", "", "", "", "END"])

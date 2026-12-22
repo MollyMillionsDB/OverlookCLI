@@ -37,6 +37,25 @@ and replace errors. A temporary preference saved and reloaded in Edge.
 The browser fixture used an alternate loopback port and simulated Unix
 private reads. Linux mode checks, live writes and PA acceptance remain separate.
 
+## Discovery retest (D1–D4)
+
+[Regression cases](../../tests/test_discovery_pass.py) and all eight original
+probes passed on Windows with Python 3.14. QA-14 retained the valid neighbour
+and scoped errors in four renderers. QA-13 counted one ID once across aliases,
+including a changed sample. QA-10 through QA-12 covered non-root and sibling
+views, escaped mount names without attachments, and literal Unicode whitespace.
+QA-09 exported host history and refreshed an optional source during inventory
+failure. Edge showed unknown coverage, separate usage evidence and a recovered
+timestamp in isolated fixtures. Live host reconciliation remains open.
+
+QA-21 measurement used a fake clock starting at 100 s with fresh host data
+and both KB and transfer reads due. Advancing 70 s in the KB provider (within
+its 75 s deadline) moved the first transfer read to 170 s, beyond its 30 s
+interval. The host sample exceeded its 60 s lifetime. A fresh host sample
+at 175 s restored current status. This measures a possible delay, not normal
+production latency. Keep scheduling isolation open in Discovery and repeat
+with blocked and recovering providers before acceptance.
+
 ## Q7a findings
 
 Evidence below is synthetic or source review. No live mutation or disclosure
@@ -47,19 +66,19 @@ task edits and affected private reads until verified. Q8 proposed priorities; th
 | --- | --- | --- | --- |
 | QA-07 | W2, closed in synthetic review | The projected checklist strips initial indentation and gives visible rows different indexes from the writer. Toggle or remove can affect a neighbour. | Compare the exact proposed Git diff with the selected row for every operation, including empty, indented and duplicate rows. Reject ambiguity. |
 | QA-08 | P1, closed in synthetic review | A header opener with trailing spaces passes metadata parsing but note output includes the header. | One header grammar for both paths. Strip or refuse ambiguous headers. Verify a synthetic excluded marker never appears. |
-| QA-09 | P2, open | Failure of the first inventory suppresses export of available host history and prevents optional source refresh. | Export a partial snapshot with separate source ages, then ingest a good inventory and verify recovery. |
-| QA-10 | C3, open | A mount rooted below an export is attributed to a sibling path as observed use. | Test both siblings and a non-root host view. Require the exact root or explicit uncertainty. |
-| QA-11 | C3, open | A parent path query misses a required unmounted descendant even when the exact query finds it. | Resolve the known obligation or expose the scope limitation. Distinguish obligation from attachment. |
-| QA-12 | C3, open | Unicode whitespace in mountinfo shifts path and flag fields. A read-only mount appears writable. | Check nonbreaking and escaped spaces, exact targets and read-only flags. |
-| QA-13 | C1, open | Name and ID selectors for one container return duplicate rows. | Deduplicate identity across output and derived counts without dropping diagnostics. |
-| QA-14 | C4, open | A null container state survives inspection but human rendering expects a state. Bad input can lose good neighbouring checks. | Feed malformed and valid rows together. Keep the neighbour and report a scoped issue in all formats. |
+| QA-09 | P2, closed in synthetic review | Failure of the first inventory suppresses export of available host history and prevents optional source refresh. | Export a partial snapshot with separate source ages, then ingest a good inventory and verify recovery. |
+| QA-10 | C3, closed in synthetic review | A mount rooted below an export is attributed to a sibling path as observed use. | Test both siblings and a non-root host view. Require the exact root or explicit uncertainty. |
+| QA-11 | C3, closed in synthetic review | A parent path query misses a required unmounted descendant even when the exact query finds it. | Resolve the known obligation or expose the scope limitation. Distinguish obligation from attachment. |
+| QA-12 | C3, closed in synthetic review | Unicode whitespace in mountinfo shifts path and flag fields. A read-only mount appears writable. | Check nonbreaking and escaped spaces, exact targets and read-only flags. |
+| QA-13 | C1, closed in synthetic review | Name and ID selectors for one container return duplicate rows. | Deduplicate identity across output and derived counts without dropping diagnostics. |
+| QA-14 | C4, closed in synthetic review | A null container state survives inspection but human rendering expects a state. Bad input can lose good neighbouring checks. | Feed malformed and valid rows together. Keep the neighbour and report a scoped issue in all formats. |
 | QA-15 | S3, open | The service draft serializes every URL including retired entries. 129 entries exceed the save limit. Server priority defaults allow 50 IDs while saves accept 30. | Exercise churn, 30/31 pins, 128/129 URLs, byte limits and unrelated edits. Provide recovery without erasing hidden services. |
 | QA-16 | P1, closed in synthetic review | Store.read validates preferences but returns additional top-level keys from the state file. | Return only validated fields and verify a synthetic unknown key cannot reach the client. |
 | QA-17 | S3, closed in synthetic review | A simulated temporary file write failure leaves residue before replacement cleanup starts. | Inject write, close and replace failures. Check prior revision and directory contents after each. |
 | QA-18 | F1, open | Loading a different preference revision can retain the previous feed display count. | Change the limit from eight to three in another client. Compare Home after refresh and reload. |
 | QA-19 | W1, open | Home excludes every active pin from Priority documents while In progress only shows four. Further active pins disappear from both previews. | With five active pins, show or explicitly account for each. Check hidden projects and unavailable sources. |
 | QA-20 | H4, open | A synthetic empty bind graph instructs the user to select a service while the selector is disabled. | Replace the impossible instruction with an actionable explanation. Verify restored data enables navigation. |
-| QA-21 | P2, unverified | Serial optional source reads may delay unrelated evidence. | Delay one provider with a fake clock and measure other publication ages and recovery against their sampling intervals. |
+| QA-21 | P2, open | A simulated 70-second KB read delayed the transfer sample and left host evidence stale. | Delay one provider with a fake clock and measure other publication ages and recovery against their sampling intervals. |
 
 ## Live review
 

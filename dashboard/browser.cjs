@@ -233,7 +233,7 @@ const {pathToFileURL}=require('node:url')
     await live.evaluate(()=>{
       current='Topology';render()
       data.connections=[]
-      data.coverage.connections={status:'ok'}
+      data.coverage.connections={status:'ok',reasons:[]}
       const layer=$('[aria-label="Topology view"]')
       layer.value='Docker volumes';layer.onchange()
       if(!$('.map').hidden||!$('article').innerText.includes('No attached Docker volumes'))throw Error('Empty map')
@@ -241,6 +241,18 @@ const {pathToFileURL}=require('node:url')
       layer.value='Proxy routes';layer.onchange()
       if(graphs[0].zoom()<.89||graphs[0].edges().length!==18)throw Error('Route readability')
     })
+    const unavailable=await live.evaluate(()=>{
+      data.scope={mounts:{},inventory:{}}
+      delete data.inventory_at
+      data.docker=[];data.connections=[];data.checks=[];data.usage=[{name:'usage-only'}]
+      data.coverage.docker={status:'unavailable',reasons:['capture failed']}
+      const panel=document.createElement('div')
+      coverage(panel)
+      return panel.textContent
+    })
+    assert.match(unavailable,/Unknown · unavailable · capture failed/)
+    assert.match(unavailable,/usage-only/)
+    assert.doesNotMatch(unavailable,/Invalid Date|containers without confirmed/i)
     await live.close()
     assert.deepEqual(errors,[])
     console.log('17 panels, 7 scenarios, 3 densities, responsive navigation, live state, storage, job attribution, privacy and interaction checks passed')

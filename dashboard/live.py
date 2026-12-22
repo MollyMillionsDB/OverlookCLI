@@ -131,11 +131,17 @@ class State:
                          last_read={}, history=[], environment="live", live=True,
                          expected=config.get("timers", {}))
         self.due = {}
+        self.inventory_attempted = False
 
     def ingest(self, name, report):
         data = self.data
         _, keys = GROUPS[name]
+        if name == "inventory":
+            self.inventory_attempted = True
         if report is None:
+            if name == "inventory":
+                data.pop("inventory_at", None)
+                data["scope"]["inventory"] = {}
             for k in keys:
                 data["coverage"][k] = dict(status="unavailable", reasons=["capture failed"])
                 data[k] = []
@@ -202,7 +208,7 @@ class State:
 
     def export(self, now):
         data = self.data
-        if not data.get("history") or not data.get("inventory_at"):
+        if not data.get("history"):
             return None
         for ttl, keys in GROUPS.values():
             for key in keys:
@@ -331,7 +337,7 @@ def main():
                 return
             state.ingest(*item)
             cache[0] = state.export(int(time.time()))
-            if cache[0] and events.empty():
+            if cache[0] and events.empty() and state.inventory_attempted:
                 if state.library.pending and not state.due.get("task_sync") == state.library.pending:
                     state.due.update(kb=0, task_sync=state.library.pending)
                 state.refresh()

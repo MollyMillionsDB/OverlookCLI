@@ -72,7 +72,12 @@ def inspect(session, name):
             bind["propagation"] = propagation
         binds.append(bind)
     row["binds"] = binds
-    if not row["id"] or type(row["pid"]) is not int or row["pid"] < 0:
+    if (any(not isinstance(row[k], str) or not row[k].strip() for k in ("id", "name", "state"))
+            or not row["name"].lstrip("/")
+            or type(row["pid"]) is not int or row["pid"] < 0
+            or type(row["restarts"]) is not int or row["restarts"] < 0
+            or (health is not None and not isinstance(health, str))
+            or any(not isinstance(v, str) for v in row["networks"] + row["destinations"])):
         raise ValueError
     row["name"] = row["name"].lstrip("/")
     return {k: v for k, v in row.items() if v is not None and v != ""}
@@ -86,9 +91,16 @@ def inventory(session, scope):
             names = session.run("docker", "ps", "-a", "--format", "{{.Names}}").splitlines()
         if len(names) > 64:
             errors.append(dict(target="inventory", reason="truncated"))
+        seen = {}
         for name in names[:64]:
             try:
-                rows.append(inspect(session, name))
+                row = inspect(session, name)
+                previous = seen.get(row["id"])
+                if previous is None:
+                    seen[row["id"]] = row
+                    rows.append(row)
+                elif previous != row:
+                    errors.append(dict(target=name, reason="changed"))
             except Exception as exc:
                 errors.append(dict(target=name, reason=reason(exc)))
         return rows, errors

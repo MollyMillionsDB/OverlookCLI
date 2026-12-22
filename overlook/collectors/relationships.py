@@ -1,5 +1,6 @@
 """Lexical dependency evidence from declarations and observed mount identities."""
 import posixpath
+import re
 from ..core import reason, encode
 from . import containers, mounts, native
 
@@ -29,6 +30,23 @@ def mount_unit(path):
     return "".join(result) + ".mount"
 
 
+def mount_path(unit):
+    """Decode canonical systemd path units even when no mount is attached."""
+    if unit == "-.mount":
+        return "/"
+    if not unit.endswith(".mount"):
+        return None
+    raw = unit[:-6].replace("-", "/").encode()
+    try:
+        path = "/" + re.sub(rb"\\x([0-9a-f]{2})", lambda m: bytes.fromhex(m[1].decode()),
+                            raw).decode()
+    except UnicodeDecodeError:
+        return None
+    if "\0" not in path and canonical(path) and mount_unit(path) == unit:
+        return path
+    return None
+
+
 def analyze(targets, inventory, host, views, units, check=lambda: None):
     """Produce evidence, not a dependency/health verdict. No filesystem access."""
     edges, context = [], []
@@ -54,8 +72,6 @@ def analyze(targets, inventory, host, views, units, check=lambda: None):
     try:
         for query in sorted(targets):
             check()
-            mount_names = {mount_unit(p): p for p in {query} | {r["target"] for r in host}
-                           if canonical(p) and mounts.within(query, p)}
             for unit in units:
                 check()
                 if unit.get("LoadState") != "loaded":
@@ -64,8 +80,9 @@ def analyze(targets, inventory, host, views, units, check=lambda: None):
                 for prop, rel in (("Requires", "required_mount"), ("BindsTo", "bound_mount"),
                                   ("Wants", "wanted_mount"), ("After", "ordering_mount")):
                     for dep in unit.get(prop, "").split():
-                        if dep in mount_names:
-                            add(query, rel, name, path=mount_names[dep], evidence=prop)
+                        path = mount_path(dep)
+                        if path and mounts.within(query, path):
+                            add(query, rel, name, path=path, evidence=prop)
                 for prop, rel in (("RequiresMountsFor", "required_path"),
                                   ("WantsMountsFor", "wanted_path")):
                     raw = unit.get(prop, "")
@@ -91,7 +108,7 @@ def analyze(targets, inventory, host, views, units, check=lambda: None):
                 for view in views.get(name, []):
                     if not view["type"].startswith(("fuse", "nfs")):
                         continue
-                    matches, status = mounts.host_matches(host, view, set())
+                    matches, status = mounts.host_matches(host, view, set(), resolve=True)
                     if status != "matched":
                         continue
                     origin = matches[0]

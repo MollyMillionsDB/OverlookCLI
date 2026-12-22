@@ -1,4 +1,5 @@
 """Only kernel metadata. Never stat or resolve an operator's target."""
+import posixpath
 import re
 from ..core import read, reason
 from .containers import inventory, namespaces
@@ -10,9 +11,11 @@ def unescape(value):
 
 def table(path):
     rows = []
-    for line in read(path).splitlines():
+    for line in read(path).split("\n"):
+        if not line:
+            continue
         left, right = line.split(" - ", 1)
-        fields, fs = left.split(), right.split()
+        fields, fs = left.split(" "), right.split(" ")
         if len(fields) < 6 or len(fs) < 3 or ":" not in fields[2]:
             raise ValueError
         source = unescape(fs[1])
@@ -45,7 +48,7 @@ def nfs_source(source):
     return server, ("/" + suffix).rstrip("/") or "/"
 
 
-def host_matches(host, row, targets):
+def host_matches(host, row, targets, *, resolve=False):
     """Potential host origins in the requested scope, not a health assertion."""
     candidates, uncertain = [], False
     for other in host:
@@ -62,7 +65,23 @@ def host_matches(host, row, targets):
                 continue
             if parent[0] != child[0] or not within(parent[1], child[1]):
                 continue
-        candidates.append(other["target"])
+        origin = other["target"]
+        if resolve:
+            # Namespace roots can identify a subtree below the host mount.
+            roots = (other["root"], row["root"], origin)
+            if any(not p.startswith("/") or p.startswith("//") or posixpath.normpath(p) != p
+                   for p in roots):
+                uncertain = True
+                continue
+            suffix = posixpath.relpath(row["root"], other["root"])
+            if row["type"] in ("nfs", "nfs4") and parent[1] != child[1]:
+                export_suffix = posixpath.relpath(child[1], parent[1])
+                if suffix != "." and suffix != export_suffix:
+                    uncertain = True
+                    continue
+                suffix = export_suffix
+            origin = posixpath.normpath(posixpath.join(origin, suffix))
+        candidates.append(origin)
     # Count mount entries, not distinct targets: stacked entries can be ambiguous.
     match = ("ambiguous" if len(candidates) > 1 else "unknown" if uncertain
              else "matched" if candidates else "unmatched")

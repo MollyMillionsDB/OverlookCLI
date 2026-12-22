@@ -155,6 +155,8 @@ after snapshot history acceptance. No deferred enhancement blocks core release.
 Discovery (D1–D4, R3) and integrity (P1–P2) can start independently after GO.
 P1 and P2 have [synthetic regression evidence](quality/register.md#integrity-retest-p1-and-p2).
 PA remains open for integrated acceptance.
+D1–D4 have [synthetic regression evidence](quality/register.md#discovery-retest-d1d4).
+QA-21 delay was reproduced. Keep provider isolation and its retest in Discovery.
 DA follows discovery tasks; PA follows P1/P2. R1 follows P2, S1 follows R1,
 R4 follows S1/R3, R6 follows D1/D4, R7 follows D2, R8 follows P1.
 VA follows R4/R6/R7/R8. R2 follows S1/PA, F1 follows R2, R5 follows R3;
