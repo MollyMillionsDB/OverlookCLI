@@ -47,6 +47,12 @@ def project(report):
                 value = row.get(name)
                 if name in ("host_candidates", "uninspected", "addresses", "missing", "extra") and isinstance(value, list):
                     clean[name] = [s for s in value[:32] if isinstance(s, str)]
+                    if len(clean[name]) != len(value):
+                        coverage = out["coverage"][key]
+                        if coverage["status"] == "ok":
+                            coverage["status"] = "partial"
+                        if "display limit" not in coverage["reasons"]:
+                            coverage["reasons"] = (["display limit"] + coverage["reasons"])[:20]
                 elif isinstance(value, (str, bool, int, float)):
                     if name == "source" and any(x in str(value) for x in ("@", "?", "://")):
                         continue

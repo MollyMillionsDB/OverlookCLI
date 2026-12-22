@@ -199,3 +199,10 @@ DA, PA and VA remain open for independent review. Start with PA because R2
 requires S1 and PA. F1 follows R2. Preserve Q7c native reconciliation at DA/V3.
 No acceptance, deployment or new live permissions are implied by a checkpoint.
 Update the existing Gantt in place for each coherent batch.
+
+The first independent review of dbaca961 produced QA-23 through QA-27.
+PA awaits independent retest of integrity fixes. DA and VA require completion
+of interrupted reviews. Keep browser navigation under VA. Add R9 (QA-28)
+to Dashboard views after R1 and before VA. Apply the same draft visibility
+criterion to future editors. R2 remains gated by PA. Further delegation
+requires fresh approval.

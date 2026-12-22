@@ -160,3 +160,19 @@ even when RPC is absent. A simulated client loads only on request and the
 link survives a blocked frame. Actual access requires target-browser validation.
 Defer further embedding work to X1 because the previous live failure remains
 unexplained and additional policy or authentication changes are out of scope.
+
+### Independent review of dbaca961 · synthetic evidence
+
+Three separate reviewers worked from the same revision without prior
+conversation. Integrity finished. UX and discovery sent partial results
+before interruption. The implementing agent retested changes. Independent
+acceptance remains open. No live documents, writes or native comparisons.
+
+| ID | Owner and state | Reproduction and follow-up |
+| --- | --- | --- |
+| QA-23 | P1, synthetic retest | An indented delimiter in multiline metadata exposed an excluded note. Indented headings or comments admitted unrelated rows. Shared section checks now reject ambiguity. Exercise blocked notes, exact neighbours and catalog withdrawal before handoff in test_ridge. Recheck with independent fixtures before PA. |
+| QA-24 | P2/R1, synthetic retest | At 128 active customizations the 129th had no recovery. Reset a saved entry, save its replacement and check only the intended URL is released. |
+| QA-25 | D4, synthetic retest | No first host sample blocked independent results. Older or repeated times stopped the lab. Test startup, clock regression and recovery in test_live. Retest real sampling at DA. |
+| QA-26 | R3/D1, synthetic retest | A named proxy group could inherit container health. A same-name unit could mask a container failure. Test separate files, both alerts and nested projection clipping. Includes remain outside inventory scope. |
+| QA-27 | VA, partial | On a narrow viewport confirmations appeared offscreen. Tested contextual saves, shortcut focus, named task actions and focus after removal. Browser Back can still exit the single-page preview. Review cross-view navigation before VA. |
+| QA-28 | Dashboard views R9, open | Owner observation, separate from independent findings. Any interaction that guards unsaved work should identify changed items and consequences before navigation, including collapsed editors. Review change, revert, discard, conflict and recovery across views. Include future guarded editors. |

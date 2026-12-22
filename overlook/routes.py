@@ -11,7 +11,7 @@ HOST = re.compile(NAME+r"(?:\."+NAME+r")+")
 BACKEND = re.compile(r"https?://([A-Za-z0-9_.-]+)(?::([0-9]{1,5}))?/?$")
 
 
-def blocks(text):
+def blocks(text, groups=None):
     lexer = shlex.shlex(text, posix=True, punctuation_chars="{};")
     lexer.whitespace_split = True
     stack, words, output = [], [], []
@@ -33,6 +33,8 @@ def blocks(text):
                 head, body = stack.pop()
                 if stack:
                     stack[-1][1].append((head, body))
+                elif groups is not None and len(head) == 2 and head[0] == "upstream":
+                    groups.add(head[1].lower())
                 elif head == ["server"]:
                     output.append(body)
             words = []
@@ -41,9 +43,10 @@ def blocks(text):
     return output
 
 
-def parse(text):
+def parse(text, groups=None):
     rows = []
-    for body in blocks(text):
+    groups = set() if groups is None else groups
+    for body in blocks(text, groups):
         names, listeners, roots = set(), set(), []
         for args, children in body:
             if args[0] == "server_name":
@@ -65,14 +68,21 @@ def parse(text):
                                  upstream=roots[0][1], evidence="configured"))
                 if len(rows) > 256:
                     raise ValueError()
+    mark_groups(rows, groups)
     return rows
+
+
+def mark_groups(rows, groups):
+    for row in rows:
+        if row["upstream"].lower() in groups:
+            row["named_group"] = True
 
 
 def inventory(directory):
     root = Path(directory)
     if not root.is_absolute() or root.is_symlink() or not root.is_dir():
         raise ValueError()
-    rows, errors = [], []
+    rows, errors, groups = [], [], set()
     for index, file in enumerate(root.iterdir()):
         if index >= 128 or len(rows) >= 512:
             errors.append("truncated")
@@ -82,9 +92,10 @@ def inventory(directory):
         try:
             if file.is_symlink() or not file.is_file():
                 raise ValueError()
-            rows.extend(parse(read(file, 65536)))
+            rows.extend(parse(read(file, 65536), groups))
         except Exception as exc:
             errors.append(reason(exc))
+    mark_groups(rows, groups)
     return dict(routes=rows[:512], status="partial" if errors or len(rows)>512 else "ok",
                 limitations=["literal_root_proxy_only", "activation_unverified", "includes_not_expanded"],
                 issues=sorted(set(errors)))

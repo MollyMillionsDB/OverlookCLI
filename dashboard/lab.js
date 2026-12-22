@@ -70,7 +70,7 @@ function alerts(d){
   const failures=new Map()
   for(const job of d.jobs||[]){
     if(job.issue&&job.watched&&job.issue!=='scheduler failed')list.push(job.name+' · '+job.issue)
-    for(const service of job.failed_jobs||[])failures.set(service,service+' · recorded '+job.results[service]+' · '+job.name+' '+(job.schedule||'unknown'))
+    for(const service of job.failed_jobs||[])failures.set('unit:'+service,service+' · recorded '+job.results[service]+' · '+job.name+' '+(job.schedule||'unknown'))
   }
   const affected=[]
   for(const [name,r] of Object.entries(d.coverage)){
@@ -88,7 +88,11 @@ function alerts(d){
     if(m.delivery_status!=='current')list.push(m.name+' · delivery '+m.delivery_status)
     if(m.unknown_count)list.push(m.name+' · '+m.unknown_count+' unknown')
   }
-  for(const c of d.checks)if(['unhealthy','failed','restarting','dead'].includes(c.assessment))if(!failures.has(c.name))failures.set(c.name,c.name+' · '+c.assessment)
+  for(const c of d.checks)if(['unhealthy','failed','restarting','dead'].includes(c.assessment)){
+    const key=c.kind+':'+c.name
+    const collision=c.kind==='container'&&d.checks.some(x=>x.kind==='unit'&&x.name===c.name)
+    if(!failures.has(key))failures.set(key,(collision?'Container '+c.name:c.name)+' · '+c.assessment)
+  }
   return [...failures.values(),...list]
 }
 function overview(p){
@@ -688,7 +692,7 @@ function topology(p){
     }
     if(view===5&&!data.sources?.proxy?.routes?.length)scope.textContent='No proxy routes available · inspect Coverage'
     if(view===5)for(const r of data.sources?.proxy?.routes||[])
-      edge(id(data.docker.some(c=>c.name===r.upstream)?'container':'upstream',r.upstream),id('url',r.url),'Declared',{...r,relation:'Configured proxy',subject:r.host})
+      edge(id(!r.named_group&&data.docker.some(c=>c.name===r.upstream)?'container':'upstream',r.upstream),id('url',r.url),'Declared',{...r,relation:'Configured proxy',subject:r.host})
     if(view===0)for(const r of data.relationships){
       const kind=({observed_mount:'Observed',declared_bind:'Declared',inferred_via_shared_view:'Inferred'})[r.relation]||
         (/^(required|wanted|bound|ordering)_(path|mount)$/.test(r.relation)?'Native':null)
@@ -996,7 +1000,7 @@ function activate(d){
     const age=Date.now()/1000-d.at
     $('#scenario').value=age<0||age>180?'Stale':'Normal';$('#scenario').disabled=true
     $('header .tag').textContent='Local snapshot · '+d.environment
-    $('header span:last-child').textContent='Host · '+localTime(d.at)
+    $('header span:last-child').textContent=d.at?'Host · '+localTime(d.at):'Host unavailable'
     if(d.live){
       $('header .tag').textContent='Live lab · SSH'
       $('footer').textContent='Host every 15s · monitors every minute · inventory every 5 min. Interactive panels hold their view until Refresh.'

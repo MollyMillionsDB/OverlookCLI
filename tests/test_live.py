@@ -18,6 +18,44 @@ from overlook.routes import parse, inventory
 
 
 class Live(unittest.TestCase):
+    def test_proxy_group_is_not_container(self):
+        upstream = "upstream coral { server mango:8181; }"
+        server = ("server { listen 443 ssl; server_name z.example.org; "
+                  "location / { proxy_pass http://coral; } }")
+        cfg = {"dns_suffix": "example.org"}
+        docker = [dict(name="coral"), dict(name="mango")]
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "routes.conf").write_text(server)
+            Path(tmp, "groups.conf").write_text(upstream)
+            for rows in (parse(server+upstream), inventory(tmp)["routes"]):
+                self.assertEqual(launcher(cfg, rows, docker)[0][3:], ["", 2, [], "group"])
+            self.assertEqual(launcher(cfg, parse(server), docker)[0][3], "coral")
+
+    def test_host_independent_inventory_and_clock_recovery(self):
+        import datetime
+        from dashboard.sample import project
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        state = State({}, db)
+        def report(t):
+            stamp = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat()
+            return dict(observed_at=stamp, schema_version=1, cli_version="test", results={
+                "host": dict(status="ok", data=[dict(uptime_s=1)]),
+                "interfaces": dict(status="ok", data=[dict(addresses=["a"]*42)]),
+                "docker": dict(status="ok", data=[dict(name="unfamiliar")])})
+        self.assertEqual(project(report(1000))["coverage"]["interfaces"]["status"], "partial")
+        state.ingest("host", None)
+        state.ingest("inventory", report(1000))
+        data = json.loads(state.export(1000))
+        self.assertEqual(data["docker"][0]["name"], "unfamiliar")
+        self.assertEqual(data["history"], [])
+        with patch("dashboard.live.time.time", return_value=1001):
+            for t, status in [(900, "unavailable"), (1001, "ok"), (999, "unavailable"),
+                              (1001, "unavailable"), (1002, "ok")]:
+                state.ingest("host", report(t))
+                self.assertEqual(json.loads(state.export(1002))["coverage"]["host"]["status"], status)
+        self.assertEqual([x["at"] for x in state.data["history"]], [1001, 1002])
+
     def test_routes(self):
         conf = """server { listen 443 ssl; server_name app.lab.invalid;
             location / {proxy_pass http://app:8080; proxy_set_header Authorization CANARY;} }"""

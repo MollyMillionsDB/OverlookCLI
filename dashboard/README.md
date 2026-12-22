@@ -462,3 +462,23 @@ unmodified Services cards do not take slots. Absent shortcuts are retained
 until explicitly forgotten in Services. Ordering writes all positions.
 Drag an icon or use the arrow controls or keyboard arrows, then Save.
 Undo reverses a move. Cancel leaves the saved order unchanged.
+
+### Review boundaries
+
+Use flat scalar front matter and an unindented closing delimiter. Ambiguous
+metadata can exclude the entire note. Approved excerpts and mutations use
+one section boundary. Use a single exact level-two heading. Indented headings
+and tab-separated headings also end a section. Unsupported comment, fence or
+underline syntax can suppress an excerpt or prevent a write. Recheck the
+sample before editing after a conflict. An already submitted remote request
+cannot be recalled.
+
+Restore defaults in Services to release a preference slot on Save. Other
+hidden services retain their settings. Named Nginx groups detected across
+the scanned files are separate from Docker containers. A matching name alone
+cannot identify a group member. Unread files and unexpanded includes limit
+detection. No route association establishes reachability.
+
+A missing or delayed host sample leaves independent inventory and sources
+available. History resumes when timestamps advance past the last recorded
+second. A clock rollback may therefore leave a gap.

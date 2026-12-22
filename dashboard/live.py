@@ -71,7 +71,7 @@ def launcher(config, routes, docker):
                 and target.hostname == host and target.scheme == "https"
                 and not (target.username is not None or target.query or target.fragment or target.path)
                 and host not in config.get("exclude_hosts", [])):
-            by_url.setdefault(url, set()).add(route["upstream"])
+            by_url.setdefault(url, set()).add(None if route.get('named_group') else route['upstream'])
     for url, backends in sorted(by_url.items()):
         backend = next(iter(backends)) if len(backends) == 1 else None
         name = backend if backend in names else ""
@@ -87,7 +87,7 @@ def launcher(config, routes, docker):
             raise ValueError("Invalid route labels")
         manual.append([title, "Proxy routes · unverified", url, name, 2, aliases,
                        "configured" if "container" in rule else
-                       "conflict" if len(backends) > 1 else "upstream"])
+                       "conflict" if len(backends) > 1 else "group" if None in backends else "upstream"])
     return manual
 
 
@@ -211,7 +211,10 @@ class State:
         if name == "inventory":
             data["inventory_at"] = obs["at"]
         if name == "host":
-            if abs(time.time()-obs["at"]) > 8:
+            if (abs(time.time()-obs["at"]) > 8
+                    or data.get("history") and obs["at"] <= data["history"][-1]["at"]):
+                data["host"] = []
+                data["coverage"]["host"] = dict(status="unavailable", reasons=["delayed or non-increasing timestamp"])
                 return
             for resource in ("cpu", "io", "memory"):
                 try:
@@ -268,7 +271,7 @@ class State:
 
     def export(self, now):
         data = self.data
-        if not data.get("history"):
+        if not data.get("history") and not self.inventory_attempted:
             return None
         for ttl, keys in GROUPS.values():
             for key in keys:
@@ -402,7 +405,7 @@ def main():
             if item:
                 state.ingest(*item)
             changed = False
-            if state.data.get("history") and state.inventory_attempted:
+            if state.inventory_attempted:
                 pending = state.library.pending
                 if pending and "kb" not in state.running and state.due.get("task_sync") != pending:
                     state.due.update(kb=0, task_sync=pending)

@@ -167,6 +167,7 @@ function servicesCard(p){
   for(const x of sortedApps().filter(x=>x.p?.show??prefs.auto!==false)){
     entry(grid,x.r,x.i)
     const a=grid.lastElementChild
+    a.dataset.url=x.r.url
     let hold
     a.onpointerdown=e=>{if(e.button===0)hold=setTimeout(edit,650)}
     a.onpointerup=a.onpointerleave=a.onpointercancel=a.ondragstart=()=>clearTimeout(hold)
@@ -175,7 +176,7 @@ function servicesCard(p){
   else button(b,'Choose shortcuts',()=>jump('Launcher'),'footlink')
 }
 function meters(p){
-  const b=card(p,'System','Host & capacity','system'),s=data.history.at(-1),list=box(b,'readings')
+  const b=card(p,'System','Host & capacity','system'),s=data.coverage.host?.status==='unavailable'?null:data.history.at(-1),list=box(b,'readings')
   const root=s?.total&&s.used!=null?Math.round(s.used/s.total*100):null
   for(const [label,key,v] of [['CPU','cpu',s?.cpu],['Memory','memory',s?.memory],['Root disk','',root]]){
     const row=button(list,'',()=>{
@@ -304,7 +305,7 @@ function status(){
   source.textContent=isLive?tag.replace('Live lab · SSH','Live'):'Sample data · links preview only'
   source.classList.toggle('warn',offline||tag.includes('held'))
   $('#contact').textContent=offline?$('main [role=status]')?.textContent||'':data?.at?
-    (isLive?'Host sample · ':'Sample · ')+new Date(data.at*1000).toLocaleTimeString('en-GB'):''
+    (isLive?'Host sample · ':'Sample · ')+new Date(data.at*1000).toLocaleTimeString('en-GB'):'Host unavailable'
   apply.hidden=!isLive
   if(isLive){const b=$('.tools button.active');apply.disabled=!b||b.disabled;apply.textContent=b?.textContent||'Refresh'}
 }

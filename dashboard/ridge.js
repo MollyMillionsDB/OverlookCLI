@@ -8,6 +8,7 @@ function message(t){notice.textContent=t}
 async function post(kind,value){
   const res=await fetch(kind,{method:'POST',headers:{'Content-Type':'application/json','X-Ridge':'1'},
     body:JSON.stringify(value),signal:AbortSignal.timeout(12000)})
+  if(res.status===409&&kind!=='preferences')throw Error('The knowledge base changed. Refresh and check the latest document before retrying.')
   if(!res.ok)throw Error(res.status===409?'Changed elsewhere. Copy your edits, then reload saved settings and reapply them.':
     'Request failed. Check source, permissions and input. Verify changes before retrying.')
   return res.json()
@@ -36,6 +37,13 @@ async function loadPrefs(){
   }catch{message('Preferences unavailable. Retry loading saved settings.');return false}
 }
 function saveControl(p,next){
+  const local=el(p,'div','','notice saveStatus')
+  local.setAttribute('role','status')
+  function report(text,target=local){
+    if(!target)return message(text)
+    target.textContent=text
+    target.scrollIntoView({block:'center',behavior:'instant'})
+  }
   const baseVersion=version,original=JSON.stringify(next)
   dirty=()=>JSON.stringify(next)!==original
   const bar=box(p,'stack')
@@ -50,20 +58,32 @@ function saveControl(p,next){
         if(!prefs.apps?.[url]&&JSON.stringify(row)===JSON.stringify(initial[url])&&!rearranging)
           delete payload.apps[url]
       if(Object.keys(payload.apps).length>128){
-        message('Limit of 128 saved shortcuts. Remove unused preferences in Services or undo changes.')
+        report('Limit of 128 saved shortcuts. Restore defaults for another service or forget an absent shortcut.')
         return
       }
     }
     const size=new TextEncoder().encode(JSON.stringify({version:'0'.repeat(24),prefs:payload})).length
-    if(size>24576){message('Settings exceed 24 KiB. Shorten labels or remove unused shortcuts.');return}
+    if(size>24576){report('Settings exceed 24 KiB. Shorten labels or remove unused shortcuts.');return}
     saving=true;p.inert=true
     try{
       const updated=isLive?await post('preferences',{version:baseVersion,prefs:payload}):{prefs:payload,version}
       dirty=()=>false;rearranging=false;window.ridgeEditing=false;prefs=updated.prefs;version=updated.version
       for(const key of Object.keys(shown))delete shown[key]
-      message(isLive?'Saved on this server':'Saved for this demo tab')
+      const moved=p.dataset.moved
       render()
-    }catch(e){message(e.message)}
+      const target=tab==='Home'?$('#home .apps'):$('#stage .saveStatus')
+      const label=isLive?'Saved on this server':'Saved for this demo tab'
+      if(tab==='Home'&&target){
+        const note=el(target,'div','','notice')
+        note.setAttribute('role','status')
+        report(label,note)
+        const shortcut=[...target.querySelectorAll('.shortcut')].find(x=>x.dataset.url===moved)
+        ;(shortcut||target.querySelector('button'))?.focus()
+      }else{
+        report(label,target)
+        target?.parentElement.querySelector('.saveStatus + .stack button')?.focus({preventScroll:true})
+      }
+    }catch(e){report(e.message)}
     finally{saving=false;p.inert=false}
   },'active')
   save.disabled=!ready
@@ -219,7 +239,8 @@ function catalog(p){
     const target=new URL(r.url)
     el(card,'small',(row.category||r.group)+' · '+target.host+(target.pathname==='/'?'':target.pathname))
     const observed=containersOf(data).find(x=>x.name===r.container)
-    const reason=r.association==='conflict'?'Conflicting backends · no health assigned':
+    const reason=r.association==='group'?'Named proxy group · no container health assigned':
+      r.association==='conflict'?'Conflicting backends · no health assigned':
       r.container?'Linked to '+r.container+' · container not observed':
       r.association==='upstream'?'Proxy route · no matching container':'Web address only · no linked container'
     el(card,'p',observed?observed.name+' · '+healthText(observed):reason,'muted')
@@ -229,6 +250,7 @@ function catalog(p){
     const fields=box(drawer)
     function controls(){
       fields.replaceChildren()
+      fields.oninput=fields.onchange=()=>{next.apps[r.url]=row}
       check(fields,'Show on Home',row.show,v=>row.show=v)
       textField(fields,'Display name · '+r.name,row.name,64,v=>row.name=v)
       textField(fields,'Category',row.category,40,v=>row.category=v)
@@ -237,12 +259,17 @@ function catalog(p){
       function paint(){
         choices.replaceChildren()
         labels.forEach((name,index)=>{
-          const b=button(choices,'',()=>{row.icon='@'+index;input.value='';paint()})
+          const b=button(choices,'',()=>{next.apps[r.url]=row;row.icon='@'+index;input.value='';paint()})
           b.ariaLabel=name+' icon';b.title=name;b.setAttribute('aria-pressed',row.icon==='@'+index);icon(b,index)
         })
       }
       paint()
-      button(fields,'Restore defaults',()=>{Object.assign(row,{icon:'',name:'',category:'',show:true});controls()})
+      button(fields,'Restore defaults',()=>{
+        Object.assign(row,{icon:'',name:'',category:'',show:next.auto!==false,order:i})
+        delete next.apps[r.url]
+        controls()
+        el(fields,'small','Save to clear the saved name, order, icon and visibility override.')
+      })
     }
     controls()
   }
@@ -284,6 +311,7 @@ function arrange(p){
   function move(a,b,back=false){
     if(a<0||b<0||b>=items.length||a===b)return
     if(!back)undo.push([b,a])
+    panel.dataset.moved=items[a].r.url
     revert.disabled=!undo.length
     items.splice(b,0,...items.splice(a,1))
     items.forEach(({r},i)=>next.apps[r.url].order=i)
@@ -425,7 +453,7 @@ function taskList(p,compact=false){
   const text=data.sources.tasks
   if(text==null){el(p,'small','Checklist unavailable');return}
   const rows=tasks(text),canEdit=!isLive||data.writable,rev=data.sources.kb?.revision
-  if(pendingTask&&pendingTask===rev)el(p,'p','Saved · waiting for the next KB sample','muted')
+  if(pendingTask&&pendingTask===rev)el(p,'p','Saved · waiting for the next KB sample','muted taskPending').tabIndex=-1
   if(!canEdit)el(p,'small','Read-only · shared checklist')
   if(!isLive)el(p,'small','Demo · changes last until reload')
   const editable=canEdit&&(!isLive||rev!==pendingTask)&&mode!=='Stale'
@@ -447,6 +475,7 @@ function taskList(p,compact=false){
   function editor(op,row){
     const dialog=el(document.body,'dialog',null,'taskedit')
     el(dialog,'h3',({add:'New task',edit:'Edit task',toggle:row?.done?'Reopen task':'Complete task',remove:'Remove task'})[op])
+    dialog.setAttribute('aria-label',dialog.querySelector('h3').textContent)
     const input=el(dialog,'input');input.maxLength=180;input.ariaLabel='Task title';input.value=row?.title||''
     input.readOnly=!['add','edit'].includes(op)
     const msg=el(dialog,'p',isLive?'Saves to the shared KB checklist.':'Temporary demo change.','muted')
@@ -454,7 +483,14 @@ function taskList(p,compact=false){
     const save=button(bar,'Confirm',async()=>{
       if(!input.value.trim()||/[\r\n]/.test(input.value))return
       save.disabled=true
-      try{await change(op,row?.index,input.value.trim());dialog.close()}
+      try{
+        await change(op,row?.index,input.value.trim())
+        dialog.close()
+        const scope=compact?home:$('#stage')
+        const controls=scope.querySelectorAll('.taskrow button:first-child')
+        const target=controls[Math.min(row?.index??controls.length-1,controls.length-1)]||scope.querySelector('.addTask,.taskPending')
+        target?.focus()
+      }
       catch(e){msg.textContent=e.message;save.disabled=false}
     },'active')
     button(bar,'Cancel',()=>dialog.close())
@@ -470,7 +506,7 @@ function taskList(p,compact=false){
     if(editable)button(line,row.done?'☑':'☐',()=>editor('toggle',row)).ariaLabel=(row.done?'Reopen ':'Complete ')+row.title
     else el(line,'span',row.done?'☑':'☐')
     el(line,'span',row.title,row.done?'muted':'')
-    if(editable&&!compact)for(const op of ['edit','remove'])button(line,op,()=>editor(op,row))
+    if(editable&&!compact)for(const op of ['edit','remove'])button(line,op,()=>editor(op,row)).ariaLabel=op+' '+row.title
     displayed++
   }
   if(!displayed)el(p,'small','No open tasks')

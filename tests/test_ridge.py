@@ -70,6 +70,47 @@ class RidgeTests(unittest.TestCase):
         self.assertEqual(change(single, "Checklist", dict(op="edit", index=0, title="New")),
                          "## Checklist\n- [ ] New")
 
+    def test_approved_section_is_shared(self):
+        def read(root, rel, limit):
+            if rel == "INDEX.md":
+                return "[home](40-49 Example/Home.md)\n[sub](40-49 Example/"+NAME+".md)"
+            return text if rel.endswith(NAME+".md") else "---\nvisibility: normal\n---\n"
+
+        first = "## Checklist\n- [ ] First\n"
+        for separator in ("  ## Next", "##\tNext", "#", "## Next", "<!--", "~~~", "==="):
+            text = first+separator+"\n- [ ] CANARY\n"
+            docs = knowledge(Path.cwd(), ["40-49"], {"42.12": "Checklist"}, read)["docs"]
+            self.assertNotIn("CANARY", str(docs))
+            with self.assertRaises(ValueError):
+                change(text, "Checklist", dict(op="remove", index=1))
+            if separator.startswith((" ", "#")):
+                self.assertEqual(project_tasks(docs[NAME]), "- [ ] First")
+                self.assertEqual(change(text, "Checklist", dict(op="toggle", index=0)),
+                                 text.replace("[ ] First", "[x] First"))
+        for scalar in ("|", ">-", "|2", "normal"):
+            text = "---\nsummary: "+scalar+"\n  ---\nvisibility: private\n---\n"+first
+            catalog = {}
+            view = knowledge(Path.cwd(), ["40-49"], {"42.12": "Checklist"}, read, catalog)
+            self.assertEqual((view["items"], view["docs"], catalog), ([], {}, {}))
+            with self.assertRaises(ValueError):
+                change(text, "Checklist", dict(op="remove", index=0))
+
+    def test_retired_catalog_during_lookup(self):
+        rev = "a"*40
+        lib = Library(dict(read_notes=True, task_writer=True, task_document=NAME,
+                           task_path=PATH, sections={"42.12": "Checklist"}), None)
+        def lookup(_, cmd, *args, **kwargs):
+            if "-s" in args:
+                lib.publish(None)
+                return b"100"
+            return NOTE.encode() if cmd == "cat-file" else b"b"*40
+        with patch("dashboard.ridge.run", side_effect=lookup), patch("dashboard.ridge.commit_task") as writer:
+            for edit in (False, True):
+                lib.publish(dict(revision=rev, _catalog={NAME: PATH}))
+                with self.assertRaises(Conflict):
+                    lib.access(dict(name=NAME, revision=rev, op="remove", index=0), edit)
+            writer.assert_not_called()
+
     def test_header_boundary(self):
         for opener in ("---", "---  ", "\ufeff---\t", "  ---"):
             for nl in ("\n", "\r\n"):

@@ -29,6 +29,8 @@ def split_note(text):
     for i, line in enumerate(lines[1:], 2):
         line = line.rstrip("\r\n")
         if line.strip() == "---":
+            if line[0].isspace():
+                raise ValueError()
             return fields, "".join(lines[i:])
         if not line.strip() or line.lstrip().startswith("#") or line.lstrip().startswith("- "):
             continue
@@ -37,7 +39,7 @@ def split_note(text):
             raise ValueError()
         key, value = match.groups()
         key = key.lower()
-        if key in fields:
+        if key in fields or value.startswith(("|", ">")):
             raise ValueError()
         fields[key] = value.strip().strip("'\"")
     raise ValueError()
@@ -45,6 +47,24 @@ def split_note(text):
 
 def metadata(text):
     return split_note(text)[0]
+
+
+def section_bounds(lines, heading):
+    """Same conservative Markdown subset for approved previews and writes."""
+    starts = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == "## "+heading]
+    if len(starts) != 1:
+        return None
+    start, = starts
+    end = len(lines)
+    for i, raw in enumerate(lines):
+        line = raw.rstrip("\r\n")
+        if i > start and re.match(r"^\s*#{1,2}(?:\s|$)", line):
+            end = i
+            break
+        if ("<!--" in line or "-->" in line or re.match(r"^\s*(?:\x60{3}|~{3})", line)
+                or i > start and re.fullmatch(r"\s*(?:=+|-+)\s*", line)):
+            return None
+    return start, end
 
 
 def task_rows(lines):
@@ -118,9 +138,13 @@ def knowledge(root, areas, sections, reader=read_note, catalog=None):
                     items[-1]["next"] = action
             section = sections.get(name[:5])
             if section and len(docs) < 12:
-                match = re.search(r"^## "+re.escape(section)+r"\r?\n(.*?)(?=^#{1,2} |\Z)", body, re.M | re.S)
-                if match and (match.end() < len(body) or len(text.encode()) < 8188):
-                    docs[name] = "## "+section+"\n"+match[1].strip("\r\n")[:3000]
+                lines = body.splitlines(keepends=True)
+                bounds = section_bounds(lines, section)
+                if bounds:
+                    start, end = bounds
+                    if end < len(lines) or len(text.encode()) < 8188:
+                        excerpt = "".join(lines[start+1:end]).strip("\r\n")
+                        docs[name] = "## "+section+"\n"+excerpt[:3000]
         except TimeoutError:
             raise
         except (OSError, ValueError):

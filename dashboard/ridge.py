@@ -10,7 +10,7 @@ import tempfile
 from urllib.parse import quote
 
 from .git_source import run
-from .knowledge import split_note, task_rows
+from .knowledge import section_bounds, split_note, task_rows
 
 
 class Conflict(Exception):
@@ -100,13 +100,17 @@ class Store:
 
 def change(text, heading, req):
     # Only flat checklist rows in one uniquely delimited section.
-    _, body = split_note(text)
+    fields, body = split_note(text)
+    if fields.get("visibility", "normal") != "normal":
+        raise PermissionError()
     prefix = text[:len(text)-len(body)]
     if len(text.encode()) >= 8188:
         raise ValueError()
     lines = body.splitlines(keepends=True)
-    (start,) = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == "## "+heading]
-    end = next((i for i in range(start+1, len(lines)) if re.match(r"^#{1,2} ", lines[i])), len(lines))
+    bounds = section_bounds(lines, heading)
+    if not bounds:
+        raise ValueError()
+    start, end = bounds
     rows = [start+1+i for i in task_rows(lines[start+1:end])]
     if (len("".join(lines[start:end])) >= 3000
             or any(line.lstrip().startswith(("\x60\x60\x60", "~~~")) for line in lines[:end])
@@ -196,6 +200,8 @@ class Library:
         if not edit:
             if self.config.get("read_notes") is not True:
                 raise PermissionError()
+            if self.catalog is not catalog:
+                raise Conflict()
             return dict(body=body)
         if (self.config.get("task_writer") is not True or name != self.config.get("task_document")
                 or path != self.config.get("task_path")):
@@ -204,6 +210,8 @@ class Library:
             raise Conflict()
         updated = change(text, self.config["sections"][name[:5]], req)
         sha = run(self.repo, "rev-parse", "--verify", spec, timeout=2).decode().strip()
+        if self.catalog is not catalog:
+            raise Conflict()
         commit_task(self.config, path, sha, updated)
         self.pending = rev
         return dict(saved=True)
