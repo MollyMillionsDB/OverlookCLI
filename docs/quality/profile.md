@@ -2,7 +2,7 @@
 
 Use the [standard](standard.md) with the existing [discovery contract](../design.md),
 [dashboard review guide](../../dashboard/README.md) and [roadmap](../roadmap.md).
-This baseline identifies durable boundaries. Q1 will detail supported journeys.
+This baseline identifies durable boundaries. Use the [journeys and checks](journeys.md) for supported outcomes.
 No item here asserts that the product has passed review.
 
 ## What must remain dependable
@@ -27,6 +27,13 @@ No item here asserts that the product has passed review.
   from presentation preferences. Check a disconnected source and recovery
   without losing unrelated functionality. Keep knowledge access independent
   of publishing. Never weaken a service's protections to make an embed work.
+
+## Review resources
+
+Use [reference designs and architecture decisions](references.md) when
+choosing patterns, the [review procedure](review.md) for milestone checks
+and the [offline assessment](offline.md) for initial evidence and live scope.
+Track changes in the [register](register.md).
 
 ## Evidence by scope
 

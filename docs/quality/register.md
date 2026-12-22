@@ -20,6 +20,30 @@ before prioritizing changes. They are starting points for the audit.
 | QA-01 | Settings, open | Refresh discarded a draft filter without warning. An edit can be lost. | Edit, refresh, cancel and save in separate trials. Verify intent and persisted state. |
 | QA-02 | Feeds, open | The UI filters configured feeds. A user cannot connect a new source there. | Confirm the intended setup boundary. Test the agreed connection path with an unfamiliar feed and a failure. |
 | QA-03 | Transfer client, open | The live frame failed while the simulated client passed. Cause unknown. | Check the trusted client and fallback separately in the target browser. Preserve service policy. |
-| QA-04 | Discovery, unverified | Matching inventory counts do not establish identity or generality. | Substitute an unexpected service while preserving the total. Verify the comparison finds both differences. |
+| QA-04 | Discovery, closed for synthetic identity substitution | Matching inventory counts do not establish identity or generality. | Q7a detected both differences for equal-size synthetic sets. See [offline evidence](offline.md). Live coverage remains Q7c. |
 | QA-05 | Settings, open | Home controls name widgets without explaining the effect of enabling them. | Predict the change from the label, then verify Home and the scope of the saved preference. |
 | QA-06 | Shortcuts, open | The ordering view replaces familiar icons with wrapping labels and repeated controls. | Check recognition, reordering, cancellation and saved order with long names and keyboard or touch. |
+
+## Q7a findings
+
+Evidence below is synthetic or source review. No live mutation or disclosure
+is asserted. See [offline evidence](offline.md) for reproduction. Hold shared
+task edits and affected private reads until verified. Q8 assigns final priorities.
+
+| ID | Area and state | Evidence and consequence | Closure check |
+| --- | --- | --- | --- |
+| QA-07 | W2, open | The projected checklist strips initial indentation and gives visible rows different indexes from the writer. Toggle or remove can affect a neighbour. | Compare the exact proposed Git diff with the selected row for every operation, including empty, indented and duplicate rows. Reject ambiguity. |
+| QA-08 | P1, open | A header opener with trailing spaces passes metadata parsing but note output includes the header. | One header grammar for both paths. Strip or refuse ambiguous headers. Verify a synthetic excluded marker never appears. |
+| QA-09 | P2, open | Failure of the first inventory suppresses export of available host history and prevents optional source refresh. | Export a partial snapshot with separate source ages, then ingest a good inventory and verify recovery. |
+| QA-10 | C3, open | A mount rooted below an export is attributed to a sibling path as observed use. | Test both siblings and a non-root host view. Require the exact root or explicit uncertainty. |
+| QA-11 | C3, open | A parent path query misses a required unmounted descendant even when the exact query finds it. | Resolve the known obligation or expose the scope limitation. Distinguish obligation from attachment. |
+| QA-12 | C3, open | Unicode whitespace in mountinfo shifts path and flag fields. A read-only mount appears writable. | Check nonbreaking and escaped spaces, exact targets and read-only flags. |
+| QA-13 | C1, open | Name and ID selectors for one container return duplicate rows. | Deduplicate identity across output and derived counts without dropping diagnostics. |
+| QA-14 | C4, open | A null container state survives inspection but human rendering expects a state. Bad input can lose good neighbouring checks. | Feed malformed and valid rows together. Keep the neighbour and report a scoped issue in all formats. |
+| QA-15 | S3, open | The service draft serializes every URL including retired entries. 129 entries exceed the save limit. Server priority defaults allow 50 IDs while saves accept 30. | Exercise churn, 30/31 pins, 128/129 URLs, byte limits and unrelated edits. Provide recovery without erasing hidden services. |
+| QA-16 | P1, open | Store.read validates preferences but returns additional top-level keys from the state file. | Return only validated fields and verify a synthetic unknown key cannot reach the client. |
+| QA-17 | S3, open | A simulated temporary file write failure leaves residue before replacement cleanup starts. | Inject write, close and replace failures. Check prior revision and directory contents after each. |
+| QA-18 | F1, open | Loading a different preference revision can retain the previous feed display count. | Change the limit from eight to three in another client. Compare Home after refresh and reload. |
+| QA-19 | W1, open | Home excludes every active pin from Priority documents while In progress only shows four. Further active pins disappear from both previews. | With five active pins, show or explicitly account for each. Check hidden projects and unavailable sources. |
+| QA-20 | H4, open | A synthetic empty bind graph instructs the user to select a service while the selector is disabled. | Replace the impossible instruction with an actionable explanation. Verify restored data enables navigation. |
+| QA-21 | P2, unverified | Serial optional source reads may delay unrelated evidence. | Delay one provider with a fake clock and measure other publication ages and recovery against their sampling intervals. |

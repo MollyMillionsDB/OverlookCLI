@@ -106,9 +106,10 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
   private feeds, and monitoring clarity. Do not change service policy.
 - Q0 established the [project quality standard](quality/standard.md).
   Use the [profile](quality/profile.md) and [register](quality/register.md)
-  throughout each workstream. Q1 defines expected behaviour. Q2–Q6 cover
-  reference designs, reuse, criteria, test design and review briefs.
-  Q7a covers the independent offline assessment. Q7b and Q7c require the
+  throughout each workstream. Q1–Q6 established the
+  [cases](quality/journeys.md), [design comparison](quality/references.md)
+  and [review procedure](quality/review.md). The [Q7a assessment](quality/offline.md)
+  identified open defects. Q7b and Q7c require the
   live lab for interaction and reconciliation. Q8 prioritizes findings.
   Q9 revises the standard before the owner confirms the repair scope.
 - 9N code, security and performance review before 9O deployment approval.
