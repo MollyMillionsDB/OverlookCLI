@@ -82,7 +82,21 @@ window.showProject=item=>{selectedProject=item.name;jump('Projects')}
 for(const name of Object.keys(pages))if(!['Feeds','Client'].includes(name))button($('#tabs'),name,()=>go(name))
 
 function links(){
-  return launcher((data.sources?.services||[]).map(([name,group,url,c,i])=>[name,group,i,url,c]),data)
+  const rows=data.sources?.services||[],unique=new Map()
+  launcher(rows.map(([name,group,url,c,i])=>[name,group,i,url,c]),data).forEach((r,i)=>{
+    const aliases=rows[i][5]||[],association=rows[i][6]||'configured'
+    const prior=unique.get(r.url)
+    if(!prior)unique.set(r.url,{...r,aliases:[...aliases],association})
+    else{
+      prior.aliases.push(r.name,...aliases)
+      if(prior.container!==r.container)Object.assign(prior,{container:'',status:'unknown',association:'conflict'})
+    }
+  })
+  return [...unique.values()]
+}
+function serviceIndex(r){
+  const custom=prefs.apps?.[r.url]
+  return [custom?.name,custom?.category,r.name,r.url,r.group,r.container,...r.aliases].join(' ').toLowerCase()
 }
 function entry(p,r,i,inCatalog=false){
   const a=el(p,isLive?'a':inCatalog?'div':'button',null,'shortcut')
@@ -109,7 +123,7 @@ function lookup(){
   results.hidden=!q
   if(!q||!data?.sources)return
   links().forEach((r,i)=>{
-    if([prefs.apps?.[r.url]?.name,r.name,r.url,r.group,r.container,...(data.sources.services[i][5]||[])].join(' ').toLowerCase().includes(q))entry(results,r,i)
+    if(serviceIndex(r).includes(raw))entry(results,r,i)
   })
   for(const [name,body] of Object.entries(data.sources.kb?.docs||{})){
     if((name+' '+body).toLowerCase().includes(q))button(results,'KB · '+name,()=>openNote(name))

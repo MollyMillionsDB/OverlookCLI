@@ -149,20 +149,33 @@ function draft(items){
 }
 function catalog(p){
   const items=sortedApps(),next=draft(items)
-  textField(p,'Find a service','',80,value=>{
-    for(const card of list.children)card.hidden=!card.dataset.search.includes(value.toLowerCase())
+  const filter=textField(p,'Find a service','',128,value=>{
+    let count=0
+    for(const card of list.children){
+      card.hidden=!card.dataset.search.includes(value.toLowerCase())
+      if(!card.hidden)count++
+    }
+    miss.hidden=!!count||!value||!items.length
   })
+  const miss=box(p,'stack')
+  miss.hidden=true
+  el(miss,'span','No matching services.').setAttribute('role','status')
+  button(miss,'Clear search',()=>{filter.value='';filter.oninput();filter.focus()})
   check(p,'Show new services on Home',prefs.auto!==false,on=>next.auto=on)
   const list=box(p,'catalog')
   const labels=['Play','Transfers','Book','Sync','Library','Shield','Photo','Calendar','Chevron','Map']
   for(const {r,i} of items){
     const row=next.apps[r.url],card=box(list,'serviceCard')
-    card.dataset.search=[row.name,r.name,r.url,r.container,row.category,r.group].join(' ').toLowerCase()
+    card.dataset.search=serviceIndex(r)
     const head=box(card,'serviceHead')
     entry(head,r,i,true)
-    el(card,'small',(row.category||r.group)+' · '+new URL(r.url).host)
+    const target=new URL(r.url)
+    el(card,'small',(row.category||r.group)+' · '+target.host+(target.pathname==='/'?'':target.pathname))
     const observed=containersOf(data).find(x=>x.name===r.container)
-    el(card,'p',observed?observed.name+' · '+healthText(observed):'Web address only · no linked container','muted')
+    const reason=r.association==='conflict'?'Conflicting backends · no health assigned':
+      r.container?'Linked to '+r.container+' · container not observed':
+      r.association==='upstream'?'Proxy route · no matching container':'Web address only · no linked container'
+    el(card,'p',observed?observed.name+' · '+healthText(observed):reason,'muted')
     if(data.client&&new URL(r.url).origin===new URL(data.client).origin)button(card,'Open transfer client',()=>jump('Transmission'))
     const drawer=el(card,'details')
     el(drawer,'summary','Customize '+r.name)

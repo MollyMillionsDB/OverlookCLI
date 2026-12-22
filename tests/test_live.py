@@ -56,6 +56,23 @@ class Live(unittest.TestCase):
         with self.assertRaises(ValueError):
             launcher(dict(cfg, services=[]), [route], apps)
 
+    def test_launch_identity_and_conflicts(self):
+        host = "atlas.lab.invalid"
+        url = "https://" + host
+        route = dict(url=url, host=host, upstream="worker")
+        cfg = dict(dns_suffix="lab.invalid", services=[
+            ["Atlas", "Maps", url, "worker"],
+            ["Alias", "Maps", url.upper()+":443/", "other"],
+            ["Layers", "Maps", url+"/Layers", "worker"]])
+        rows = launcher(cfg, [route, dict(route, url=url+":8443")], [{"name": "worker"}])
+        self.assertEqual([r[2] for r in rows], [url, url+"/Layers", url+":8443"])
+        self.assertEqual(rows[0][3:], ["", 2, ["Alias"], "conflict"])
+        self.assertEqual(rows[2][3], "worker")
+        del cfg["services"]
+        for pair in ([route, dict(route, upstream="other")], [dict(route, upstream="other"), route]):
+            self.assertEqual(launcher(cfg, pair, [{"name": "worker"}])[0][3:], ["", 2, [], "conflict"])
+        self.assertEqual(launcher(cfg, [route], [{"name": "worker-new"}])[0][3], "")
+
     def test_schedules(self):
         timer = dict(kind="unit", name="x.timer", assessment="waiting",
                      last_trigger=time.strftime("%a %Y-%m-%d %H:%M:%S %Z", time.localtime()))

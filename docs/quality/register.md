@@ -122,3 +122,10 @@ existing service protections. TorrentLeech is an example, not the specification.
 R5 is P2: reliable direct access is required, successful embedding is not.
 If disproportionate, record the reason and defer remaining embedding to X1
 after snapshot history acceptance. No deferred enhancement blocks core release.
+
+### R3 and QA-22 implementation evidence
+
+Synthetic route tests vary declaration order, replacement names, ports and
+paths. Ridge browser checks cover repeated URL spellings, one shared alias
+on two targets, conflict wording, a miss and keyboard recovery at 390 and
+1200 px. Retain the live alias check at acceptance. R4 ordering remains open.

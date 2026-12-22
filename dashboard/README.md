@@ -431,3 +431,13 @@ Optional private server settings for the temporary assembly:
 The browser suite uses synthetic state and a simulated client. Validate
 actual embedding, authentication, settings across restarts and feed
 metadata separately before accepting the live environment.
+
+### Service identity in Ridge
+
+Home, Services and global search share one entry per browser URL. A manual
+root link takes precedence over an automatic route. Distinct paths and
+non-default ports remain separate. For repeated manual links the first
+title wins and later names remain searchable. Conflicting backend names
+suppress health attribution. An unmatched route can still be opened.
+Search includes saved labels, categories and configured aliases. A shared
+alias may return several links. Check the host and path before opening.

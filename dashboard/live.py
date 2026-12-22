@@ -43,7 +43,20 @@ def launcher(config, routes, docker):
         target = urlsplit(url)
         return (target.scheme, target.hostname, target.port or (443 if target.scheme == "https" else 80))
 
-    seen = {origin(row[2]) for row in manual if urlsplit(row[2]).path in ("", "/")}
+    # Keep path case and non-default ports. Never guess between conflicting labels.
+    unique = {}
+    for row in manual:
+        key = (origin(row[2]), urlsplit(row[2]).path or "/")
+        first = unique.setdefault(key, row)
+        if first is not row:
+            if len(first) == 5:
+                first.extend([[], "configured"])
+            if row[0] != first[0] and row[0] not in first[5]:
+                first[5].append(row[0])
+            if first[3] != row[3]:
+                first[3], first[6] = "", "conflict"
+    manual = list(unique.values())
+    seen = {host for host, path in unique if path == "/"}
     overrides = config.get("route_overrides", {})
     if not isinstance(overrides, dict):
         raise ValueError("Invalid route overrides")
@@ -71,7 +84,8 @@ def launcher(config, routes, docker):
                            for x in [title, name, *aliases])):
             raise ValueError("Invalid route labels")
         manual.append([title, "Proxy routes · unverified", url, name, 2, aliases,
-                       "configured" if "container" in rule else "upstream"])
+                       "configured" if "container" in rule else
+                       "conflict" if len(backends) > 1 else "upstream"])
     return manual
 
 

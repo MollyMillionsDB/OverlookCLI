@@ -195,3 +195,6 @@ R3 service route and identity reconciliation, then bounded provider isolation
 and other eligible tasks according to dependencies. Preserve independent host
 verification and release gates. The existing Gantt must be synchronized in
 place; do not create a competing tracker.
+
+R3 implemented on the experimental branch. Shared alias search also covers
+the QA-22 portion of R4. Next isolate slow reads in D4 before DA.
