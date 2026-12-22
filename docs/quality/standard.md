@@ -1,6 +1,6 @@
 # Software development and quality standard
 
-Version 0.2. Project-local pilot. Use with the [profile](profile.md) and
+Version 0.3. Project-local pilot. Use with the [profile](profile.md) and
 [register](register.md). The [entry questions](../../AGENTS.md) determine
 when this applies. No external documents or private access are required.
 
@@ -90,7 +90,7 @@ Use a single agent for routine work. Before launching an authorized group,
 tell the owner how many agents will participate, what each will check, why
 independent review adds value and that parallel work may consume more of
 the usage allowance. Give advance notice again if the scope expands.
-Avoid unsupported cost estimates. This notice adds no new approval gate.
+Avoid unsupported cost estimates. On assembly/ridge-autonomous, launching any additional agent or expanding an approved reviewer group requires explicit owner approval before launch. This is a stopping gate even when no technical input is needed. Independent review requirements remain unchanged.
 
 Report what changed, how it was checked, where it ran and what remains unknown.
 Distinguish implementation, automated checks, interactive inspection, independent
