@@ -57,3 +57,7 @@ output compatibility. Version incompatible report changes. Verify Linux behavior
 before deployment. Installation, live validation, monitoring integration and
 dashboard work each require their own acceptance gate. Never upload observations
 or automatically edit an operator's documentation.
+
+## Autonomous branch
+
+On assembly/ridge-autonomous follow the [autonomous execution experiment](docs/roadmap.md#autonomous-execution-experiment-2026-12-22). Checkpoint commits are recovery points, not approval gates. Stop and obtain explicit owner approval before spawning any additional agent. Preserve all operational and acceptance boundaries.
