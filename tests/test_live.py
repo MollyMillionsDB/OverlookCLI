@@ -1,3 +1,4 @@
+from concurrent.futures import Future
 import json
 import os
 from pathlib import Path
@@ -72,6 +73,58 @@ class Live(unittest.TestCase):
         for pair in ([route, dict(route, upstream="other")], [dict(route, upstream="other"), route]):
             self.assertEqual(launcher(cfg, pair, [{"name": "worker"}])[0][3:], ["", 2, [], "conflict"])
         self.assertEqual(launcher(cfg, [route], [{"name": "worker-new"}])[0][3], "")
+
+    def test_independent_publication(self):
+        class Controlled:
+            def submit(self, fn, key, cfg):
+                calls.append((key, cfg))
+                return Future()
+
+        pool, calls = Controlled(), []
+        state = State(dict(repository="test/docs", rpc="private", auth="SECRET", assembly=True), None)
+        state.data.update(at=100, history=[{"at": 100}])
+        with patch("dashboard.live.time.monotonic") as clock:
+            clock.return_value = 100
+            state.refresh(pool)
+            kb = state.running["kb"]
+            for t in (100, 130, 160):
+                clock.return_value = t
+                state.refresh(pool)
+                state.running["rpc"].set_result(({"sample": t}, None, t))
+                self.assertTrue(state.refresh(pool))
+                state.data["coverage"]["host"] = dict(at=t, status="ok")
+                doc = json.loads(state.export(t+1))
+                self.assertEqual(doc["coverage"]["host"]["status"], "ok")
+                self.assertEqual(doc["sources"]["rpc"]["sample"], t)
+                self.assertIs(state.running["kb"], kb)
+            self.assertEqual([k for k, cfg in calls], ["kb", "rpc", "rpc", "rpc"])
+            self.assertNotIn("SECRET", str(calls[0]))
+            clock.return_value = 170
+            kb.set_result((dict(_catalog={"a": "PRIVATE"}, revision="abc"), None, 170))
+            state.refresh(pool)
+            self.assertNotIn(b"PRIVATE", state.export(170))
+            self.assertEqual(state.library.catalog[1]["a"], "PRIVATE")
+            clock.return_value = 190
+            state.refresh(pool)
+            state.running["rpc"].set_exception(TimeoutError("SECRET"))
+            state.refresh(pool)
+            self.assertNotIn(b"SECRET", state.export(190))
+            self.assertIsNone(state.data["sources"]["rpc"])
+            self.assertEqual(state.data["last_read"]["rpc"], 160)
+            clock.return_value = 220
+            state.refresh(pool)
+            state.running["rpc"].set_result(({}, None, 220))
+            state.refresh(pool)
+            self.assertNotIn("rpc", state.data["source_errors"])
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() != 0, "unprivileged Linux worker")
+    def test_isolated_proxy(self):
+        from dashboard.live import isolated_read
+        with tempfile.TemporaryDirectory() as tmp:
+            result, reason, stamp = isolated_read("proxy", {"nginx": tmp})
+            self.assertIsNone(reason)
+            self.assertEqual(result["routes"], [])
+            self.assertGreater(stamp, 0)
 
     def test_schedules(self):
         timer = dict(kind="unit", name="x.timer", assessment="waiting",

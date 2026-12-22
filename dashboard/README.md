@@ -441,3 +441,13 @@ title wins and later names remain searchable. Conflicting backend names
 suppress health attribution. An unmatched route can still be opened.
 Search includes saved labels, categories and configured aliases. A shared
 alias may return several links. Check the host and path before opening.
+
+### Live refresh isolation
+
+The unprivileged live server schedules at most one read for each of six
+optional sources. A short-lived Python process runs each due read with its
+existing alarm and a three-second outer grace period. Only its own settings
+travel through stdin. The server publishes completed reads alongside the
+latest host reports and keeps the previous timestamp on failure. Startup
+can show partial results before all sources return. Shutdown may wait for
+running reads. Native sampling and the offline capture remain unchanged.

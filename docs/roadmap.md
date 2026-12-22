@@ -198,3 +198,6 @@ place; do not create a competing tracker.
 
 R3 implemented on the experimental branch. Shared alias search also covers
 the QA-22 portion of R4. Next isolate slow reads in D4 before DA.
+
+D4 scheduling isolation implemented. DA and PA await independent verification.
+Continue with R1 and S1 on synthetic state. No live edits.

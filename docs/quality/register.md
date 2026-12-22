@@ -129,3 +129,12 @@ Synthetic route tests vary declaration order, replacement names, ports and
 paths. Ridge browser checks cover repeated URL spellings, one shared alias
 on two targets, conflict wording, a miss and keyboard recovery at 390 and
 1200 px. Retain the live alias check at acceptance. R4 ordering remains open.
+
+### D4 follow-up · QA-21
+
+Controlled futures hold the KB from second 100 to 170. Transfer results
+publish at 100, 130 and 160 with fresh host observations and one KB request.
+A failed transfer retains the old observation time and subsequently recovers.
+The catalog and error canaries stay private. The Linux smoke test uses a
+temporary empty proxy directory. Real host timing and resource use remain
+part of DA.

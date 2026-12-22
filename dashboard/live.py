@@ -1,4 +1,6 @@
 """Temporary review server. No user-controlled paths, commands or collector requests."""
+from concurrent.futures import ThreadPoolExecutor
+import subprocess
 import json
 import os
 from pathlib import Path
@@ -134,6 +136,42 @@ def client_origin(config):
     return value.split("/transmission/")[0]
 
 
+# Fixed providers only. No worker gets a server socket, cache, database or
+# another provider's credentials. SIGALRM runs in the child's main thread.
+READS = {
+    "kb": (300, 75, ("repository", "areas", "sections", "assembly")),
+    "proxy": (300, 8, ("nginx",)),
+    "rpc": (30, 10, ("rpc", "auth")),
+    "news": (900, 10, ("news",)),
+    "tracker": (900, 10, ("tracker",)),
+    "tracker_day": (900, 10, ("tracker_day",)),
+}
+
+
+def read_one(key, config):
+    def read():
+        if key == "kb":
+            return sync(Path.cwd()/"mirror", config)
+        if key == "proxy":
+            return inventory(config["nginx"])
+        if key == "rpc":
+            return rpc(config["rpc"], config.get("auth"))
+        if key == "news":
+            return headlines("https://news.ycombinator.com/rss")
+        return headlines(config[key], True)
+
+    errors = {}
+    result = bounded(read, READS[key][1], errors, key)
+    return result, errors.get(key), int(time.time())
+
+
+def isolated_read(key, config):
+    proc = subprocess.run([sys.executable, "-sB", "-m", "dashboard.live", "--source"],
+                          input=json.dumps([key, config]).encode(), stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, timeout=READS[key][1]+3, check=True)
+    return json.loads(proc.stdout)
+
+
 class State:
     def __init__(self, config, db):
         self.library = Library(config, Path.cwd()/"mirror")
@@ -145,6 +183,7 @@ class State:
                          last_read={}, history=[], environment="live", live=True,
                          expected=config.get("timers", {}))
         self.due = {}
+        self.running = {}
         self.inventory_attempted = False
 
     def ingest(self, name, report):
@@ -182,43 +221,50 @@ class State:
             data["history"] = record(self.db, "live", obs, counters())["history"]
             data.update(at=obs["at"], version=report["cli_version"])
 
-    def refresh(self):
+    def refresh(self, pool=None):
         c, data = self.config, self.data
         src, err = data["sources"], data["source_errors"]
-        def source(key, interval, timeout, fn):
-            if time.monotonic() < self.due.get(key, 0):
-                return
+        changed = False
+        for key, (interval, _, fields) in READS.items():
+            if not c.get(fields[0]):
+                continue
+            if key not in self.running:
+                if time.monotonic() < self.due.get(key, 0):
+                    continue
+                args = {k: c[k] for k in fields if k in c}
+                if pool is not None:
+                    self.running[key] = pool.submit(isolated_read, key, args)
+                    continue
+                result, reason, stamp = read_one(key, args)
+            else:
+                if not self.running[key].done():
+                    continue
+                try:
+                    result, reason, stamp = self.running.pop(key).result()
+                except Exception:
+                    result, reason, stamp = None, "read failed", None
+            changed = True
+            if key == "kb":
+                self.library.publish(result)  # removes the server-only catalog before export
+                if c.get("assembly"):
+                    data.update(notes=c.get("read_notes") is True, taskName=c.get("task_document"),
+                                writable=c.get("task_writer") is True and bool(c.get("task_path"))
+                                and (Path.home()/".config/overlook/task-token").is_file())
+                if c.get("task_document"):
+                    doc = (result or {}).get("docs", {}).get(c["task_document"])
+                    src["tasks"] = project_tasks(doc)
+            src[key] = result
             err.pop(key, None)
-            src[key] = bounded(fn, timeout, err, key)
-            if src[key] is not None:
-                data["last_read"][key] = int(time.time())
-            elif key == "kb" and err.get(key) == "invalid source configuration":
+            if result is not None:
+                data["last_read"][key] = stamp
+            elif key == "kb" and reason == "invalid source configuration":
                 err[key] = "Git unavailable · check repository, read key and SSH connectivity"
-            elif key != "kb":
-                err[key] = "read failed"
+            else:
+                err[key] = reason if key == "kb" and reason else "read failed"
             self.due[key] = time.monotonic() + interval
-
-        if c.get("repository"):
-            source("kb", 300, 75, lambda: sync(Path.cwd()/"mirror", c))
-            self.library.publish(src.get("kb"))
-            if c.get("assembly"):
-                data.update(notes=c.get("read_notes") is True, taskName=c.get("task_document"),
-                            writable=c.get("task_writer") is True and bool(c.get("task_path"))
-                            and (Path.home()/".config/overlook/task-token").is_file())
-            if c.get("task_document"):
-                doc = (src.get("kb") or {}).get("docs", {}).get(c["task_document"])
-                src["tasks"] = project_tasks(doc)
-        if c.get("nginx"):
-            source("proxy", 300, 8, lambda: inventory(c["nginx"]))
-        if c.get("rpc"):
-            source("rpc", 30, 10, lambda: rpc(c["rpc"], c.get("auth")))
-        if c.get("news"):
-            source("news", 900, 10, lambda: headlines("https://news.ycombinator.com/rss"))
-        for key in ("tracker", "tracker_day"):
-            if c.get(key):
-                source(key, 900, 10, lambda key=key: headlines(c[key], True))
         if c.get("assembly") and client_origin(c):
             data["client"] = c["transfer_client"]
+        return changed
 
     def export(self, now):
         data = self.data
@@ -341,22 +387,29 @@ def main():
         html = html.replace(b"base-uri 'none'", b"frame-src "+client_origin(config).encode()+b"; base-uri 'none'", 1)
     state = State(config, sqlite3.connect("history.sqlite"))
     store = Store(Path.home()/".local/state/overlook") if config.get("assembly") else None
-    with Server(("127.0.0.1", 8765), handler(token, html, cache, store, state.library if store else None)) as server:
+    with ThreadPoolExecutor(max_workers=len(READS)) as pool, Server(
+            ("127.0.0.1", 8765), handler(token, html, cache, store, state.library if store else None)) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Thread(target=pump, args=(events,), daemon=True).start()
         ready = False
         while True:
-            item = events.get()
+            try:
+                item = events.get(timeout=0.25 if state.running else 1)
+            except queue.Empty:
+                item = ()
             if item is None:
                 return
-            state.ingest(*item)
-            cache[0] = state.export(int(time.time()))
-            if cache[0] and events.empty() and state.inventory_attempted:
-                if state.library.pending and not state.due.get("task_sync") == state.library.pending:
-                    state.due.update(kb=0, task_sync=state.library.pending)
-                state.refresh()
+            if item:
+                state.ingest(*item)
+            changed = False
+            if state.data.get("history") and state.inventory_attempted:
+                pending = state.library.pending
+                if pending and "kb" not in state.running and state.due.get("task_sync") != pending:
+                    state.due.update(kb=0, task_sync=pending)
+                changed = state.refresh(pool)
+            if item or changed:
                 cache[0] = state.export(int(time.time()))
-                if not ready:
+                if cache[0] and state.inventory_attempted and not state.running and not ready:
                     print("Review ready. Source status:", {k: v is not None for k, v in
                           state.data["sources"].items()}, flush=True)
                     ready = True
@@ -364,7 +417,13 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        if sys.argv[1:] == ["--source"]:
+            if os.geteuid() == 0:
+                raise ValueError()
+            key, config = json.load(sys.stdin.buffer)
+            print(json.dumps(read_one(key, config), allow_nan=False))
+        else:
+            main()
     except KeyboardInterrupt:
         pass
     except Exception:
