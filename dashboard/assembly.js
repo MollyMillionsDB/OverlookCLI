@@ -198,6 +198,7 @@ function banner(heading){
 }
 function downloads(p){
   const b=card(p,'Transmission','Transmission','downloads')
+  if(isLive&&data.client)directClient(b)
   if(!data.sources?.rpc){el(b,'small','Source unavailable');return}
   let all
   try{all=transfers(data.sources.rpc)}catch{el(b,'small','Invalid transfer sample');return}
@@ -217,7 +218,7 @@ function downloads(p){
   el(b,'small',count(t=>t.down)+' downloading · '+count(t=>t.up)+' uploading · '+count(t=>t.status===6&&rank(t)===5)+' idle seeding')
   if(active.length>4)button(b,'View all '+active.length+' active',()=>jump('Transmission'),'footlink')
 }
-function projectsCard(p){
+function projectsCard(p,visible){
   const b=card(p,'In progress','Projects','projects')
   const pins=prefs.pins||data.sources?.priority||[]
   const rank=x=>{const i=pins.indexOf(x.name.split(' ')[0]);return i<0?Infinity:i}
@@ -225,6 +226,7 @@ function projectsCard(p){
   if(!rows?.length)el(b,'small',rows?'No active projects':'KB unavailable')
   else{
     for(const row of rows.slice(0,4)){
+      visible.add(row.name)
       const item=button(b,'',()=>window.showProject(row),'project')
       el(item,'span',row.name.replace(/^\d+\.\d+ /,''));el(item,'small',row.home.replace(/^\d+ /,'')+(row.activity?' · '+row.activity:''))
       if(row.next)el(item,'small',row.next,'nextstep')
@@ -271,11 +273,20 @@ function draw(){
     banner(heading)
     meters(hero);servicesCard(grid)
     const bottom=box(grid,'spread'),workcol=box(bottom,'workcol'),feedcol=box(bottom,'feedcol'),ops=box(bottom,'ops')
-    if(!hidden('projects')&&'kb' in (data.sources||{}))projectsCard(workcol)
-    const pinned=(prefs.pins||data.sources?.priority||[]).map(id=>data.sources?.kb?.items?.find(n=>n.name.startsWith(id+' '))).filter(n=>n&&(n.status!=='in-progress'||hidden('projects')))
+    const visible=new Set()
+    if(!hidden('projects')&&'kb' in (data.sources||{}))projectsCard(workcol,visible)
+    const pinned=[]
+    for(const id of prefs.pins||data.sources?.priority||[]){
+      const matches=data.sources?.kb?.items?.filter(n=>n.name.startsWith(id+' '))||[]
+      if(matches.length!==1)pinned.push({reason:id+(matches.length?' · Multiple matching documents':' · Document unavailable')})
+      else if(!visible.has(matches[0].name))pinned.push(matches[0])
+    }
     if(pinned.length){
       const notes=card(workcol,'Priority documents','Documents','projects')
-      for(const n of pinned)button(notes,n.name,()=>openNote(n.name),'project')
+      for(const n of pinned){
+        if(n.reason)el(notes,'p',n.reason,'muted')
+        else button(notes,n.name,()=>openNote(n.name),'project')
+      }
     }
     if(!hidden('tasks')&&'tasks' in (data.sources||{}))checklist(workcol)
     headlines(feedcol,'news')

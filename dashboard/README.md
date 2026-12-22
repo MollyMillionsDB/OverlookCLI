@@ -411,8 +411,8 @@ Optional private server settings for the temporary assembly:
 
 - transfer_client accepts a trusted HTTPS origin followed by
   /transmission/web/ with no credentials or query. Use a separate origin.
-  The Home transfer heading opens this external client in an isolated frame
-  with a direct link available even when framing or cookies are blocked.
+  Home links directly to the configured client, including during RPC failure.
+  The heading offers that link and an optional isolated frame trial.
   Opening the client exposes its own real controls. Ridge does not supply
   authentication or proxy requests. Keep existing service protections.
   Without this setting the limited read-only transfer panel remains.

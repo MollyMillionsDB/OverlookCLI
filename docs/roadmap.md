@@ -188,19 +188,14 @@ requesting technical input, but do not bypass the delegation approval gate.
 No live task writes, private read expansion, production changes or native
 monitor changes are authorized. Session and allowance limits remain external.
 
-Checkpoint status: P1/P2 and D1–D4 implemented with synthetic regression
-evidence; PA and DA acceptance remain open. QA-21 reproduced and repair
-remains open; do not mark discovery accepted. Next eligible implementation:
-R3 service route and identity reconciliation, then bounded provider isolation
-and other eligible tasks according to dependencies. Preserve independent host
-verification and release gates. The existing Gantt must be synchronized in
-place; do not create a competing tracker.
+## Current checkpoint
 
-R3 implemented on the experimental branch. Shared alias search also covers
-the QA-22 portion of R4. Next isolate slow reads in D4 before DA.
+Implementation evidence is recorded in the quality register. P1/P2, D1–D4
+(including provider isolation), R3, R1, S1, R4, R6, R7 and R8 have synthetic
+checks. R5 has a tested direct-link path and opt-in frame trial. Verify actual
+client access at live review. Further embedding work belongs to X1.
 
-D4 scheduling isolation implemented. DA and PA await independent verification.
-Continue with R1 and S1 on synthetic state. No live edits.
-
-R1, S1 and R4 implemented. Keep VA open for integrated review. R2 still
-requires PA. R6, R7, R8 and R5 can proceed independently.
+DA, PA and VA remain open for independent review. Start with PA because R2
+requires S1 and PA. F1 follows R2. Preserve Q7c native reconciliation at DA/V3.
+No acceptance, deployment or new live permissions are implied by a checkpoint.
+Update the existing Gantt in place for each coherent batch.

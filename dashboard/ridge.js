@@ -165,11 +165,20 @@ function settings(p){
     line(diag,title,(sources[key]==null?'Unavailable · '+(data.source_errors?.[key]||'check server configuration'):sources[key]?.status==='partial'?'Partial':'Connected')+(age?' · '+elapsed(Date.now()/1000-age):''),sources[key]==null?'warn':'muted')
   }
 }
+function directClient(p){
+  const a=el(p,'a','Open Transmission in a new tab ↗','footlink')
+  a.href=data.client;a.target='_blank';a.rel='noopener noreferrer'
+}
 function client(p){
   if(!isLive||!data.client)return transferPanel(p)
-  const a=el(p,'a','Open Transmission in a new tab ↗')
-  a.href=data.client;a.target='_blank';a.rel='noopener noreferrer'
-  el(p,'p','This is the separate transfer client. Its controls act on your server. If embedding is blocked, use the link above.','muted')
+  directClient(p)
+  el(p,'p','The client controls your server. Some browsers or servers block embedded access. The direct link remains available.','muted')
+  const show=button(p,'Try embedded client',()=>{
+    show.remove()
+    embedClient(p)
+  })
+}
+function embedClient(p){
   const frame=el(p,'iframe',null,'client')
   frame.title='Transmission web client';frame.referrerPolicy='no-referrer'
   frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-downloads')

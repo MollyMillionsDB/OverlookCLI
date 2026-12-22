@@ -147,3 +147,16 @@ explicit retirement, 30/31 pins, 128/129 addresses and oversized state.
 Rendered Ridge checks include labelled Home controls, retained icons, drag,
 keyboard movement across rows, undo and cancel. Confirm shared persistence
 and touch interaction on actual devices at acceptance.
+
+### R6, R7, R8 and R5 · synthetic Ridge retest
+
+On the autonomous branch, Edge at 390 px distinguished a failed system
+unit from unchecked containers and exposed the disabled-check count.
+QA-20: no bind edges removes the selector instruction. Reloading with
+a bind restores selection. QA-19: five active pins appear across the two
+previews, all five remain when projects are hidden, and missing KB evidence
+leaves IDs with an explanation. QA-03: Home exposes the configured link
+even when RPC is absent. A simulated client loads only on request and the
+link survives a blocked frame. Actual access requires target-browser validation.
+Defer further embedding work to X1 because the previous live failure remains
+unexplained and additional policy or authentication changes are out of scope.

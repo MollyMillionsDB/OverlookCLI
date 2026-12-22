@@ -290,7 +290,9 @@ function mounts(root){
   for(const disk of data.devices||[])line(disks,disk.name+' · '+disk.type,gib(disk.bytes))
   if(!data.devices?.length)line(disks,'Block devices',absence('devices'))
   p=groupBox(root,'Mounted storage','Layers can share a target. Expand a filesystem type to inspect its paths.')
-  if(!data.storage)el(p,'small','Host mount inventory unavailable')
+  const mountStatus=data.coverage.storage?.status
+  if(!data.storage||mountStatus&&mountStatus!=='ok')
+    el(p,'p','Host mount inventory · '+(mountStatus||'unavailable')+'. Check Coverage before interpreting missing paths.','warn')
   if(data.storage){
     const layers=new Map(),origins=new Map()
     for(const row of data.storage){
@@ -349,7 +351,15 @@ function monitoring(root){
   stat(grid,'Containers observed',fleet.length)
   stat(grid,'Passed',count('healthy'))
   stat(grid,'Failed',count('unhealthy'),null,count('unhealthy')?'bad':'')
-  stat(grid,'Running without a result',count('running_unchecked'))
+  const unchecked=fleet.filter(c=>c.assessment==='running_unchecked')
+  stat(grid,'Running without a result',unchecked.length)
+  if(unchecked.length){
+    const reasons=new Map()
+    for(const c of unchecked)reasons.set(healthText(c),(reasons.get(healthText(c))||0)+1)
+    for(const [label,n] of reasons)line(p,label,String(n))
+  }
+  const other=fleet.length-count('healthy')-count('unhealthy')-unchecked.length
+  if(other)line(p,'Other states or missing assessment',String(other))
   if(data.coverage.checks?.status!=='ok'||data.coverage.docker?.status!=='ok')el(p,'small','Inventory may be incomplete. Counts apply to observed records only.','warn')
   for(const [label,rows] of [['Running without a result',fleet.filter(c=>c.assessment==='running_unchecked')],
     ['Other states',fleet.filter(c=>!['healthy','unhealthy','running_unchecked'].includes(c.assessment))],
@@ -372,10 +382,11 @@ function monitoring(root){
   p=groupBox(root,'Scheduled operations · '+timers.length,'Waiting means the timer is armed. The recorded result belongs to the job it triggered.')
   root.append(monitors)
   if(data.inventory_at)el(p,'small','Schedule sample · '+new Date(data.inventory_at*1000).toLocaleString())
+  if(!timers.length)el(p,'p',data.coverage.checks?.status==='ok'?'No timers observed.':'Schedule evidence unavailable or incomplete.','muted')
   const rest=el(p,'details')
-  el(rest,'summary','Other loaded timers · '+timers.filter(j=>!j.watched&&!j.failed_jobs?.length&&j.issue!=='scheduler failed').length)
+  el(rest,'summary','Other loaded timers · '+timers.filter(j=>!j.watched&&!j.failed_jobs?.length&&!j.issue).length)
   for(const job of timers){
-    const priority=job.watched||job.failed_jobs?.length||job.issue==='scheduler failed'
+    const priority=job.watched||job.failed_jobs?.length||!!job.issue
     const row=el(priority?p:rest,'details');row.open=!!job.failed_jobs?.length||!!job.issue
     el(row,'summary',job.name+' · '+(job.schedule||'unknown')+(Object.keys(job.results).length&&!job.failed_jobs?.length?' · '+[...new Set(Object.values(job.results))].join(', '):'')+(job.issue?' · '+job.issue:'')+(job.failed_jobs?.length?' · job error':''),job.failed_jobs?.length?'bad':job.issue?'warn':'')
     line(row,'Scheduler',job.schedule||'Unknown')
@@ -716,6 +727,13 @@ function topology(p){
       legend.hidden=true
       record()
       focus.disabled=pick.disabled=true
+      if(grouped&&!edges.length){
+        scope.textContent=binds.length?'No binds match the selected branch.':'No declared bind paths in this sample.'
+        hint.textContent=binds.length?'Use All binds above to return to the overview.':
+          data.coverage.connections?.status==='ok'?'Try Docker volumes for named storage, or refresh after a bind is added.':
+          'Connection evidence is incomplete. Check Coverage and refresh the inventory.'
+        return
+      }
       hint.textContent=limited?'Map exceeds the interactive limit. Narrow the discovery scope. Inventory remains available.':
         view===6&&data.coverage.connections?.status==='ok'?'No attached Docker volumes observed. Bind mounts appear under All binds.':
         'No relationships observed in this view. Check filters and Coverage.'
