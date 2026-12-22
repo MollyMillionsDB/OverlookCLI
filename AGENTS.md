@@ -4,6 +4,29 @@ OverlookCLI is a local read-only Linux discovery library and CLI. Keep public
 code, docs, CI and fixtures generic. Never commit real reports, deployment
 profiles, credentials, private paths or host identifiers.
 
+## Does this assignment involve development?
+
+Check at intake and again if the work changes. Would you do any of the following?
+
+- Design, implement, review or fix a capability, including a one-line fix?
+- Change a UI, report, default, error message or interaction?
+- Change what is collected, stored, transformed, exposed or integrated?
+- Choose an architecture, dependency, deployment or migration approach?
+- Define expected behaviour, tests, acceptance or reusable development rules?
+- Make a decision affecting reliability, privacy, security or compatibility?
+
+**One yes is enough.** Before the affected work, read the
+[quality standard](docs/quality/standard.md), the
+[project profile](docs/quality/profile.md) and relevant
+[open findings](docs/quality/register.md). Apply the smallest review that
+covers the actual risk. Use the same route for equivalent risks outside
+this list. Carry it through implementation, verification and handoff.
+
+For ordinary usage questions, read-only operation or typo-only edits that
+leave meaning unchanged, continue below. No separate intake report is needed.
+
+## Project conventions
+
 Start with the smallest sufficient context. For usage see README.md, then
 python3 -m overlook --list or --describe NAME. Reuse reliable current evidence.
 For changes inspect relevant tests and modules. Consult docs/design.md when
