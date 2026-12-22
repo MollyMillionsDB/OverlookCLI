@@ -165,3 +165,33 @@ V1/V2 follow DA/PA/VA/IA; V3 follows V1/V2 and includes independent host
 reconciliation outstanding from Q7c. SHIP requires V3 and owner approval.
 P10/H1/HA follow SHIP in sequence; conditional X1 follows HA.
 No production deployment or live task writes authorized by GO.
+
+
+## Autonomous execution experiment (2026-12-22)
+
+Preserve assembly/ridge at baseline 0a7ff8e299f80ac59f30111f4c6387f4039dbc68.
+Develop on assembly/ridge-autonomous. The owner authorizes continuous isolated
+implementation within the approved scope, not deployment or expanded access.
+Select the next eligible task from existing workstreams and dependencies.
+After each coherent batch, verify against the quality standard, commit a
+recoverable checkpoint, reconcile the roadmap, register and existing Gantt,
+and continue without requesting routine approval. Never rewrite baseline
+history. Investigate ordinary failures and continue independent eligible work
+when one task is blocked. Do not silently expand scope or waive acceptance.
+
+Stop before spawning any additional agent, even if owner input is otherwise
+unnecessary. Explain number, roles, value and potential allowance impact;
+wait for explicit approval. Also stop for consequential unresolved product
+choices, required owner validation or access, deployment, expanded permissions,
+or final acceptance. Where independent work remains, continue it before
+requesting technical input, but do not bypass the delegation approval gate.
+No live task writes, private read expansion, production changes or native
+monitor changes are authorized. Session and allowance limits remain external.
+
+Checkpoint status: P1/P2 and D1–D4 implemented with synthetic regression
+evidence; PA and DA acceptance remain open. QA-21 reproduced and repair
+remains open; do not mark discovery accepted. Next eligible implementation:
+R3 service route and identity reconciliation, then bounded provider isolation
+and other eligible tasks according to dependencies. Preserve independent host
+verification and release gates. The existing Gantt must be synchronized in
+place; do not create a competing tracker.
