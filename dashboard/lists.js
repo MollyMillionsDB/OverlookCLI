@@ -55,7 +55,7 @@ const localLists=(()=>{
       target?.focus({preventScroll:true})
     }
   }
-  function show(parent,compact=false){
+  function show(parent,compact=false,widget={}){
     const root=box(parent,'localList')
     if(error)el(root,'p',error,'warn').setAttribute('role','alert')
     if(!state){
@@ -63,7 +63,8 @@ const localLists=(()=>{
       else el(root,'small','Loading tasks…')
       return
     }
-    const group=current()
+    const group=compact?(widget.list?state.lists.find(g=>g.id===widget.list):state.lists[0]):current()
+    const open=()=>{if(!draft&&!busy){selected=group.id;window.ridgeJump('Tasks')}}
     if(!compact){
       const bar=box(root,'stack')
       const pick=el(bar,'select')
@@ -75,15 +76,21 @@ const localLists=(()=>{
       if(group)button(bar,'Rename list',()=>edit('rename',null,group.name))
       if(live)button(bar,'Reload tasks',reload)
       el(root,'small',live?'Shared on this server · Checkboxes save immediately. Use Save for edits.':'Demo only · Reloading the page resets these tasks.','muted')
-    }else if(group)parent.querySelector('h2 button').textContent=group.name
+    }else if(group){
+      const heading=parent.querySelector('h2 button')
+      heading.textContent=group.name
+      heading.onclick=open
+    }
+    if(draft&&draft.widget!==widget.id)root.inert=true
     function edit(op,row,value=''){
       if(busy||draft||loading)return
-      draft={op,row,value}
+      if(group)selected=group.id
+      draft={op,row,value,widget:widget.id}
       repaint()
       document.querySelector('.localList form input')?.focus()
     }
-    if(!group&&!draft){el(root,'p','List unavailable. Choose a list in Work.');return}
-    if(draft){
+    if(!group&&(!draft||draft.widget!==widget.id)){el(root,'p','List unavailable. Choose another list in Edit Home.');return}
+    if(draft&&draft.widget===widget.id){
       root.querySelectorAll('button,select').forEach(x=>x.disabled=true)
       const form=el(root,'form',null,'stack')
       const field=el(form,'input')
@@ -110,7 +117,7 @@ const localLists=(()=>{
         check.ariaLabel=(t.done?'Reopen ':'Complete ')+t.title
         check.onchange=()=>{
           if(busy||loading){check.checked=t.done;return}
-          check.disabled=true;change(t.done?'reopen':'complete',t)
+          selected=group.id;check.disabled=true;change(t.done?'reopen':'complete',t)
         }
       }
       el(line,'span',t.title)
@@ -123,10 +130,10 @@ const localLists=(()=>{
       }
     }
     const active=group.items.filter(t=>!t.done&&!t.archived)
-    for(const t of active.slice(0,compact?5:active.length))display(root,t)
+    for(const t of active.slice(0,compact?widget.limit||5:active.length))display(root,t)
     if(!active.length)el(root,'p','No open tasks.','muted')
     if(compact){
-      button(root,'View list · '+active.length+' open',()=>window.ridgeJump('Tasks'),'footlink')
+      button(root,'View list · '+active.length+' open',open,'footlink')
       return
     }
     for(const [name,rows] of [['Completed',group.items.filter(t=>t.done&&!t.archived)],['Archived',group.items.filter(t=>t.archived)]]){
@@ -135,5 +142,5 @@ const localLists=(()=>{
       for(const t of rows)display(groupBox,t)
     }
   }
-  return {start,show,pending:()=>busy||!!draft}
+  return {start,show,groups:()=>state?.lists||[],pending:()=>busy||!!draft}
 })()

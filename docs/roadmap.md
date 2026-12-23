@@ -241,6 +241,16 @@ The research has been incorporated for planning. No acceptance status changes.
   the full landscape retained. Mobile order follows reading order. R19 remains
   open. See [research by task](quality/references.md#ridge-10-decisions).
 
+- R10/R12. Contextual draft controls, intent recovery, immediate service
+  previews and ambiguous-search handling implemented. R13/R15 add in-place
+  layout and task widget selection. Review on the owner's usual screen at R19.
+- D5/D6/R16. Initial dashboard reconciliation of scoped runtime identities
+  and health evidence. Check against independent inventory and actual sample
+  ages before any parity claim. R18 adds optional comparison series. See
+  the [implementation changelog](../dashboard/README.md#standalone-changelog).
+- Next gates are R19 and independent PA review. R2 still requires PA, S1 and
+  R10. No agent launch, deployment or D7 work is authorized by this entry.
+
 ### Sequence and acceptance
 
 Use the existing Overlook-Project-Tracker.xlsx. Tasks names exact dependencies,

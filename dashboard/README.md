@@ -9,7 +9,9 @@ instructions below do not apply to standalone Ridge. Never grant a writer
 credential for this build.
 
 The assembly server ignores legacy KB settings. Work starts with one local
-list. Choose a list to show it on Home during this session. A checkmark saves
+list. In Edit Home choose Add widget, select a task list and save the layout.
+The initial Tasks widget follows the first list. Rename a list in Work and
+its widgets follow it. Adjust a widget or remove it without deleting tasks. A checkmark saves
 immediately. Use Edit to change a title, Archive to set an item aside and
 Archived to restore or permanently delete it. If another client saved first,
 copy pending text, cancel the edit, reload tasks and check before retrying.
@@ -19,6 +21,36 @@ There is no migration or synchronization with external notes.
 
 See the [release decisions](../docs/quality/references.md#ridge-10-decisions)
 and [verification cases](../docs/quality/journeys.md#ridge-10-checks).
+
+## Standalone changelog
+
+2026-12-23 · Development build on assembly/ridge-autonomous. These changes
+are available for owner review. They have not passed production acceptance.
+
+| Area | Change and research rationale |
+| --- | --- |
+| First use | [Home Assistant onboarding](../docs/research/ridge-1.0/03-dashboard-conventions.md) influenced keeping optional providers out of the first-run path. No KB navigation, note fetch, pins, task writer or repository polling in standalone assembly. Legacy settings stay dormant. |
+| Task lists | [Local lists and task cards](../docs/research/ridge-1.0/02-tasks-and-service-model.md) inspired one default list, multiple named lists and lightweight checkboxes. Completion, archive and deletion are separate operations. Stable IDs distinguish identical titles. Conflicts preserve the committed revision. |
+| Home | [Glance and Homepage](../docs/research/ridge-1.0/03-dashboard-conventions.md) informed the column proportions. Owner feedback kept the landscape, clock and meters. Tighter spacing, reduced corners, sans-serif headings and fewer decorations make three columns viable at 960 CSS pixels in the fixture. |
+| Layout | [Sections and cards](../docs/research/ridge-1.0/01-feeds-and-home.md) informed in-place placement, preview, reset and cancellation. Move headings by drag or buttons. Task widgets can repeat with different lists and limits. Other widget types currently have one slot per source. Shortcut order still has its own Home action. |
+| Services and preferences | [Editing precedents](../docs/research/ridge-1.0/05-storage-editing-search.md) informed local Save and Discard, a batch review and resuming a blocked destination. One service opens at a time. Its title and icon preview edits. The title retains a marker on collapse. Ambiguous search requires a selection. |
+| Overview and Coverage | [Monitoring](../docs/research/ridge-1.0/04-monitoring-and-history.md) and [runtime checks](../docs/research/ridge-1.0/05-storage-editing-search.md) informed the distinction between process evidence and app checks. Separate runtime identities survive similar names. Several URLs do not multiply a backend. No URL probes or new adapters. The unit of counting is an observed runtime service, not a deduplicated business application. |
+| History | [Grafana comparisons](../docs/research/ridge-1.0/04-monitoring-and-history.md) informed adding individual metrics, retaining a time window and showing separate usage and pressure scales. Gaps and sample summaries remain visible. |
+
+### Verification scope
+
+Windows and headless Edge, synthetic builds. Run python -m unittest discover
+and the browser jobs in the CI workflow. The standalone script covers 320,
+375, 760, 960, 1100 and 1280 CSS pixels, edits across sections, navigation,
+list selection and widget reassignment, a simulated conflict, ambiguous
+runtime evidence and mixed chart axes. Inspect the rendered results. The
+legacy assembly suite uses a separate synthetic prototype build.
+
+Open checks include real Linux ownership and permissions, stale and competing
+clients on the actual server, native inventory parity, touch hardware, saved
+layout recovery after interruption and the owner's daily-use review. The
+generic feed connection editor still requires independent privacy review.
+Remote storage measurement and KB integration remain outside this build.
 
 ## Component lab and historical prototype
 

@@ -26,7 +26,7 @@ def private(path, limit):
 
 
 def preferences(value):
-    if not isinstance(value, dict) or set(value) - {"hidden", "light", "apps", "auto", "count", "pins", "feeds"}:
+    if not isinstance(value, dict) or set(value) - {"hidden", "light", "apps", "auto", "count", "pins", "feeds", "layout"}:
         raise ValueError()
     if value.get("light", "Auto") not in ("Auto", "Day", "Dawn", "Sunset", "Night"):
         raise ValueError()
@@ -44,6 +44,20 @@ def preferences(value):
                 or any(not isinstance(s, str) or not s.isprintable() or len(s) > 100
                        for k, s in rules.items() if k != "limit")):
             raise ValueError()
+    layout = value.get("layout", [])
+    if not isinstance(layout, list) or len(layout) > 24:
+        raise ValueError()
+    seen = set()
+    for widget in layout:
+        if not isinstance(widget, dict) or set(widget) != {"id", "kind", "col", "list", "limit"}:
+            raise ValueError()
+        if (not re.fullmatch("[a-z0-9_-]{1,48}", widget["id"]) or widget["id"] in seen
+                or widget["kind"] not in ("news", "tracker", "tracker_day", "tasks", "downloads")
+                or type(widget["col"]) is not int or not 0 <= widget["col"] <= 2
+                or type(widget["limit"]) is not int or widget["limit"] not in (3, 5, 8)
+                or not re.fullmatch("(?:[0-9a-f]{24})?", widget["list"])):
+            raise ValueError()
+        seen.add(widget["id"])
     pins = value.get("pins", [])
     if not isinstance(pins, list) or len(pins) > 30 or any(not re.fullmatch(r"\d\d\.\d\d", x) for x in pins):
         raise ValueError()

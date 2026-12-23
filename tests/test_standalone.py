@@ -73,6 +73,18 @@ class Standalone(unittest.TestCase):
             db.change(dict(version="", op="create", title="Another"))
         self.assertEqual(db.path.read_bytes(), b"{")
 
+    def test_layout_round_trip(self):
+        db = RidgeStore(self.root)
+        card = dict(id="tasks", kind="tasks", col=1, list="", limit=3)
+        second = dict(card, id="other", list="a"*24)
+        saved = db.save(dict(version="", prefs=dict(layout=[card, second])))
+        self.assertEqual(RidgeStore(self.root).read()["prefs"]["layout"], [card, second])
+        for bad in (card, dict(second, col=3), dict(second, kind="kb"),
+                    dict(second, limit=True), dict(second, list="unknown")):
+            with self.assertRaises(ValueError):
+                db.save(dict(version=saved["version"], prefs=dict(layout=[card, bad])))
+            self.assertEqual(db.read(), saved)
+
     def test_same_revision(self):
         for cls in (Lists, RidgeStore):
             def save(title):

@@ -318,3 +318,42 @@
   .core .spread>div{order:0}
   .core .brief .clock{text-shadow:0 1px 5px #163a36}
 }
+
+.core .draftBar[hidden],.core .localActions[hidden]{display:none!important}
+.core .draftBar.pending button:nth-of-type(n+3){display:inline-flex!important}
+.core .localActions{margin-top:10px;justify-content:flex-end}
+.core .serviceCard.modified summary::after{display:none}
+.core .serviceCard.modified .serviceHead::after{content:'Unsaved';font:600 12px system-ui;color:var(--mint);background:var(--raised);border-radius:4px;padding:3px 6px}
+.core .serviceHead{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.core .catalog{align-items:stretch}
+.core .serviceCard{display:flex;flex-direction:column;border-radius:7px}
+.core .serviceCard[hidden]{display:none}
+.core .serviceCard>details{margin-top:auto}
+.core .catalog:has(details[open]){align-items:start}
+.core .serviceCard:has(details[open]){border-color:var(--mint)}
+.core .catalog .serviceCard .field input{width:100%}
+.core .draftBar.pending:has(.keepEditing){position:sticky;bottom:8px;max-height:52dvh}
+.core .localActions button{flex:1}
+.core .serviceCard .localActions{gap:4px}
+.core .serviceCard .localActions button{padding-inline:6px}
+.core .serviceCard input,.core .ridgegroup input{scroll-margin-bottom:115px}
+.core .ridgegroup{border-radius:7px;padding:15px}
+.core .notice:not(:empty):not(.saveStatus){position:fixed;bottom:15px;left:50%;transform:translateX(-50%);z-index:13;background:var(--ink);color:var(--paper);padding:9px 14px;border-radius:6px;pointer-events:none}
+
+.core .widgetSlot+.widgetSlot{margin-top:12px}
+.core .widgetSlot{min-width:0;overflow-wrap:anywhere}
+.core #shell .layoutTools{justify-content:flex-end;margin-bottom:8px;gap:12px}
+.core #shell .layoutTools button,.core #shell .widgetControls button,.core #shell .spread>div>button{color:var(--mint);font-size:14px;padding:4px 6px;min-height:30px}
+.core #shell .widgetControls button,.core #shell .spread>div>button{background:var(--raised);border:1px solid var(--line)}
+.core .widgetControls{margin-bottom:6px;gap:5px}
+.core .widgetControls select{max-width:100%}
+.core .widgetControls [draggable]{cursor:grab;flex-basis:100%}
+.core #shell .draftBar button{padding:7px;border:1px solid var(--mint)}
+.core #shell .draftBar{background:#fffef9}
+.core #shell .widgetControls button:disabled{opacity:.5}
+
+.core #shell select,.core #shell .localList input:not([type=checkbox]){background-color:#fafaf4;color:var(--ink);border:1px solid var(--line);border-radius:5px;color-scheme:light}
+.core.hasDraft #shell>.notice:not(:empty){top:10px;bottom:auto}
+.core #shell .widgetControls button[draggable]{font-weight:600}
+.core #shell .layoutTools select{max-width:100%}
+.core #shell .spread>div>button{width:100%;justify-content:center;border-style:dashed}

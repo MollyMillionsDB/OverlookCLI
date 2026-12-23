@@ -4,7 +4,12 @@ const shown={}
 const hidden=k=>(prefs.hidden||[]).includes(k)
 const notice=el($('#shell'),'div','','notice')
 notice.setAttribute('role','status')
-function message(t){notice.textContent=t}
+let noticeTimer
+function message(t){
+  clearTimeout(noticeTimer)
+  notice.textContent=t
+  if(standalone&&t)noticeTimer=setTimeout(()=>{notice.textContent=''},4000)
+}
 async function post(kind,value){
   const res=await fetch(kind,{method:'POST',headers:{'Content-Type':'application/json','X-Ridge':'1'},
     body:JSON.stringify(value),signal:AbortSignal.timeout(12000)})
@@ -23,6 +28,8 @@ function draftChanges(before,after,services){
     const format=v=>typeof v==='boolean'?(v?'On':'Off'):Array.isArray(v)?v.join(', ')||'None':String(v||'Default')
     changes.push({id,label,description:format(a)+' → '+format(b)})
   }
+  if(JSON.stringify(before.layout)!==JSON.stringify(after.layout))
+    changes.push({id:'layout',label:'Home layout',description:'Widget order, selection or display settings changed'})
   compare('home','Landscape',before.light||'Auto',after.light||'Auto')
   compare('auto','Show new services',before.auto!==false,after.auto!==false)
   for(const [id,title] of Object.entries({projects:'In progress',tasks:'Tasks',downloads:'Transfer activity',...feeds})){
@@ -62,10 +69,11 @@ window.addEventListener('beforeunload',event=>{
   if(window.ridgeDirty()){event.preventDefault();event.returnValue=true}
 })
 async function loadPrefs(){
+  if(standalone&&(window.ridgeDirty()||window.ridgeEditing))return false
   const initial=version
   try{
     const result=await post('preferences',{})
-    if(!result.prefs||typeof result.version!=='string'||initial!==version)return false
+    if((standalone&&(window.ridgeDirty()||window.ridgeEditing))||!result.prefs||typeof result.version!=='string'||initial!==version)return false
     if(!ready||result.version!==version){
       prefs=result.prefs;version=result.version;ready=true
       if(imported&&!window.ridgeDirty()&&!rearranging&&['Home','Settings','Services'].includes(tab))render()
@@ -73,7 +81,158 @@ async function loadPrefs(){
     return true
   }catch{message('Preferences unavailable. Retry loading saved settings.');return false}
 }
-function saveControl(p,next){
+// Reapply only the remaining draft scopes after a local save or discard.
+let carry=null,destination=null
+function transferScope(target,source,id){
+  function copy(to,from,key){
+    if(Object.hasOwn(from,key))to[key]=structuredClone(from[key])
+    else delete to[key]
+  }
+  if(id==='layout')copy(target,source,'layout')
+  else if(id==='auto')copy(target,source,'auto')
+  else if(id==='home'||Object.hasOwn(feeds,id)){
+    const keys=id==='home'?['tasks','downloads']:[id]
+    target.hidden=[...(target.hidden||[]).filter(k=>!keys.includes(k)),
+      ...(source.hidden||[]).filter(k=>keys.includes(k))]
+    if(id==='home')copy(target,source,'light')
+    else copy(target.feeds??={},source.feeds||{},id)
+  }else copy(target.apps??={},source.apps||{},id)
+}
+function resumeDraft(next){
+  const before=structuredClone(next)
+  if(carry)for(const id of carry.ids)transferScope(next,carry.next,id)
+  carry=null
+  return before
+}
+function finishDraft(label){
+  const resume=destination
+  if(standalone)layoutDraft=null
+  destination=null
+  dirty=()=>false;rearranging=false;window.ridgeEditing=false
+  if(resume)resume()
+  else render()
+  message(label)
+}
+function scopedControls(p,next,before){
+  const baseVersion=version
+  const services=new Map(links().map(r=>[r.url,r.name]))
+  const changes=()=>draftChanges(before,next,services)
+  dirty=()=>changes().length>0
+  let active=null
+  const status=el(p,'div','','notice saveStatus')
+  status.setAttribute('role','status')
+  const bar=box(p,'stack draftBar')
+  const review=el(bar,'details')
+  const summary=el(review,'summary')
+  const list=box(review,'draftList')
+  const scopes=[...p.querySelectorAll('[data-draft]')]
+  const local=new Map()
+  function update(){
+    if(!p.isConnected)return
+    const pending=changes(),ids=new Set(pending.map(x=>x.id))
+    if(!ids.size)destination=null
+    for(const node of scopes){
+      const changed=ids.has(node.dataset.draft)
+      node.classList.toggle('modified',changed)
+      const actions=local.get(node)
+      if(actions)actions.hidden=!changed||active!==node||!!destination
+    }
+    const global=!!pending.length&&(!!destination||!local.has(active)||[...ids].some(id=>id!==active.dataset.draft))
+    bar.hidden=!global
+    bar.classList.toggle('pending',global)
+    document.body.classList.toggle('hasDraft',global)
+    summary.textContent=pending.length+' unsaved change'+(pending.length===1?'':'s')
+    list.replaceChildren()
+    for(const item of pending)el(list,'div',item.label+' · '+item.description)
+    stay.hidden=!destination
+    if(global&&active?.contains(document.activeElement)){
+      const field=document.activeElement
+      if(field.getBoundingClientRect().bottom>bar.getBoundingClientRect().top)field.scrollIntoView({block:'center'})
+    }
+    if(!global)review.open=false
+    saveAll.textContent=ids.size>1?'Save all':'Save changes'
+    discardAll.textContent=ids.size>1?'Discard all':'Discard changes'
+  }
+  async function resolve(save,node){
+    if(saving)return
+    const ids=new Set(changes().map(x=>x.id))
+    const chosen=node?[node.dataset.draft]:[...ids]
+    const payload=structuredClone(prefs)
+    const y=window.scrollY
+    for(const id of chosen){transferScope(payload,next,id);ids.delete(id)}
+    if(save){
+      if(!ready)return
+      saving=true;p.inert=true
+      try{
+        const result=isLive?await post('preferences',{version:baseVersion,prefs:payload}):{prefs:payload,version}
+        prefs=result.prefs;version=result.version
+        for(const key of Object.keys(shown))delete shown[key]
+      }catch(e){
+        destination=null;update()
+        status.textContent=e.message;status.scrollIntoView({block:'nearest'})
+        return
+      }finally{saving=false;p.inert=false}
+    }
+    if(ids.size)carry={ids,next}
+    const moving=!!destination
+    const label=save?(isLive?'Saved on this server':'Saved for this demo tab'):'Changes discarded'
+    finishDraft(label)
+    if(!moving){
+      window.scrollTo(0,y)
+      const target=[...document.querySelectorAll('#stage [data-draft]')].find(x=>x.dataset.draft===node?.dataset.draft)
+      const focus=target?.querySelector('summary,input,select')||$('#stage h2')
+      if(focus){if(focus.tagName==='H2')focus.tabIndex=-1;focus.focus({preventScroll:true})}
+    }
+  }
+  const stay=button(bar,'Keep editing',()=>{destination=null;review.open=false;update()},'keepEditing')
+  const discardAll=button(bar,'Discard changes',()=>resolve(false))
+  const saveAll=button(bar,'Save changes',()=>resolve(true),'active')
+  saveAll.disabled=!ready
+  for(const node of scopes){
+    if(node.matches('label,.movable'))continue
+    const host=node.querySelector('details')||node
+    const actions=box(host,'stack localActions')
+    local.set(node,actions)
+    button(actions,'Discard',()=>resolve(false,node))
+    button(actions,'Save changes',()=>resolve(true,node),'active').disabled=!ready
+  }
+  reviewDraft=()=>{active=null;update();review.open=true;summary.focus()}
+  function activateScope(e){
+    if(!p.isConnected||bar.contains(e.target))return
+    const node=e.target.closest?.('[data-draft]')
+    active=node&&p.contains(node)?node:null
+    if(active?.matches('details:not([open])')||active?.matches('.serviceCard:not(:has(details[open]))'))active=null
+    if(active)destination=null
+    for(const drawer of p.querySelectorAll('.serviceCard details[open]')){
+      if(!drawer.closest('.serviceCard').contains(e.target))drawer.open=false
+    }
+    update()
+  }
+  for(const type of ['input','change'])p.addEventListener(type,activateScope)
+  p.addEventListener('click',e=>{
+    if(!e.target.isConnected){update();return}
+    if(!e.target.closest('summary'))activateScope(e)
+    else queueMicrotask(()=>activateScope(e))
+  })
+  p.addEventListener('toggle',e=>{
+    if(e.target.matches('details')&&e.target.open&&!bar.contains(e.target))activateScope(e)
+    else if(active?.contains(e.target)&&!e.target.open){active=null;update()}
+  },true)
+  window.ridgeOutside=e=>{
+    if(!p.isConnected||!e.target.isConnected||p.contains(e.target)||bar.contains(e.target))return
+    activateScope(e)
+  }
+  if(isLive&&tab!=='Home')button(p,'Reload saved settings',async()=>{
+    if(saving)return
+    if(dirty()){reviewDraft();return}
+    if(await loadPrefs())render()
+  })
+  update()
+}
+document.addEventListener('click',e=>window.ridgeOutside?.(e))
+
+function saveControl(p,next,baseline){
+  if(standalone&&baseline)return scopedControls(p,next,baseline)
   const local=el(p,'div','','notice saveStatus')
   local.setAttribute('role','status')
   function report(text,target=local){
@@ -195,14 +354,15 @@ function textField(p,label,value,max,change){
 function settings(p){
   const next=structuredClone(prefs),sources=data.sources||{}
   el(p,'p',isLive?'Shared on this server. Save to apply to other devices.':'Preview · preferences last until reload.','muted')
+  const baseline=resumeDraft(next)
   const top=groupBox(p,'Home dashboard','Choose which sections appear on Home. Hiding a section leaves its data and connection intact.')
   top.dataset.draft='home'
   const bar=box(top,'stack')
   el(bar,'span','Landscape')
-  select(bar,'Landscape',['Auto','Dawn','Day','Sunset','Night'],v=>next.light=v).value=prefs.light||'Auto'
+  select(bar,'Landscape',['Auto','Dawn','Day','Sunset','Night'],v=>next.light=v).value=next.light||'Auto'
   el(top,'p','Landscape changes the banner artwork. Auto follows the time on this device.','muted')
   function toggle(parent,key,name){
-    check(parent,name,!hidden(key),on=>{
+    check(parent,name,!next.hidden?.includes(key),on=>{
       next.hidden=(next.hidden||[]).filter(k=>k!==key);if(!on)next.hidden.push(key)
     })
   }
@@ -219,7 +379,7 @@ function settings(p){
       toggle(row,k,'Show on Home')
       const rules=(next.feeds??={})[k]??={}
       el(row,'span','Entries shown ')
-      select(row,'Entries · '+feeds[k],['3','5','8'],v=>rules.limit=Number(v)).value=String(limit(k))
+      select(row,'Entries · '+feeds[k],['3','5','8'],v=>rules.limit=Number(v)).value=String(rules.limit||limit(k))
       for(const field of ['include','exclude'])textField(row,field==='include'?'Include keywords':'Exclude keywords',rules[field],100,s=>rules[field]=s)
       const cats=[...new Set([rules.category,...(sources[k]||[]).map(r=>r.category)].filter(Boolean))]
       if(cats.length)select(row,'Category · '+feeds[k],['All categories',...cats],v=>rules.category=v==='All categories'?'':v).value=rules.category||'All categories'
@@ -251,7 +411,7 @@ function settings(p){
     }
     paint()
   }
-  saveControl(p,next)
+  saveControl(p,next,baseline)
   const diag=groupBox(p,'Connections','Sources are configured on the server. Last successful samples are shown where available.')
   for(const [key,title] of Object.entries({kb:'Knowledge and projects',tasks:'Shared checklist',proxy:'Service routes',rpc:'Transfer activity',...feeds})){
     if(!(key in sources))continue
@@ -290,6 +450,7 @@ function draft(items){
 }
 function catalog(p){
   const items=sortedApps(),next=draft(items)
+  const baseline=resumeDraft(next)
   const filter=textField(p,'Find a service','',128,value=>{
     let count=0
     for(const card of list.children){
@@ -302,16 +463,20 @@ function catalog(p){
   miss.hidden=true
   el(miss,'span','No matching services.').setAttribute('role','status')
   button(miss,'Clear search',()=>{filter.value='';filter.oninput();filter.focus()})
-  check(p,'Show new services on Home',prefs.auto!==false,on=>next.auto=on)
+  check(p,'Show new services on Home',next.auto!==false,on=>next.auto=on)
   p.lastElementChild.dataset.draft='auto'
   const list=box(p,'catalog')
   const labels=iconNames
   for(const {r,i} of items){
-    const row=next.apps[r.url],card=box(list,'serviceCard')
+    const row=next.apps[r.url]||{icon:"",name:"",category:"",show:next.auto!==false,order:i},card=box(list,'serviceCard')
     card.dataset.draft=r.url
     card.dataset.search=serviceIndex(r)
     const head=box(card,'serviceHead')
-    entry(head,r,i,true)
+    function preview(){
+      head.replaceChildren()
+      entry(head,r,i,true,standalone?row:undefined)
+    }
+    preview()
     const target=new URL(r.url)
     el(card,'small',(row.category||r.group)+' · '+target.host+(target.pathname==='/'?'':target.pathname))
     const observed=containersOf(data).find(x=>x.name===r.container)
@@ -326,7 +491,7 @@ function catalog(p){
     const fields=box(drawer)
     function controls(){
       fields.replaceChildren()
-      fields.oninput=fields.onchange=()=>{next.apps[r.url]=row}
+      fields.oninput=fields.onchange=()=>{next.apps[r.url]=row;preview()}
       check(fields,'Show on Home',row.show,v=>row.show=v)
       textField(fields,'Display name · '+r.name,row.name,64,v=>row.name=v)
       textField(fields,'Category',row.category,40,v=>row.category=v)
@@ -335,7 +500,7 @@ function catalog(p){
       function paint(){
         choices.replaceChildren()
         labels.forEach((name,index)=>{
-          const b=button(choices,'',()=>{next.apps[r.url]=row;row.icon='@'+index;input.value='';paint()})
+          const b=button(choices,'',()=>{next.apps[r.url]=row;row.icon='@'+index;input.value='';paint();preview();if(standalone)choices.dispatchEvent(new Event('input',{bubbles:true}))})
           b.ariaLabel=name+' icon';b.title=name;b.setAttribute('aria-pressed',row.icon==='@'+index);icon(b,index)
         })
       }
@@ -344,26 +509,27 @@ function catalog(p){
         Object.assign(row,{icon:'',name:'',category:'',show:next.auto!==false,order:i})
         if(prefs.apps?.[r.url])delete next.apps[r.url]
         else next.apps[r.url]=row
-        controls()
+        controls();preview()
+        if(standalone)drawer.dispatchEvent(new Event('change',{bubbles:true}))
         el(fields,'small','Save to clear the saved name, order, icon and visibility override.')
       })
     }
     controls()
   }
   const active=new Set(items.map(x=>x.r.url))
-  const absent=Object.keys(next.apps).filter(url=>!active.has(url))
+  const absent=Object.keys(baseline.apps).filter(url=>!active.has(url))
   if(absent.length){
     const stale=el(p,'details')
     el(stale,'summary','Saved shortcuts absent from this sample · '+absent.length)
     el(stale,'p','A source may be offline. Only select addresses whose customization you want to forget on Save.')
-    for(const url of absent)check(stale,'Forget '+url,false,on=>{
+    for(const url of absent)check(stale,'Forget '+url,!next.apps[url],on=>{
       if(on)delete next.apps[url]
       else next.apps[url]=structuredClone(prefs.apps[url])
     })
   }
   if(!items.length)el(p,'p','No service addresses available. Check Connections in Settings.')
   el(p,'small','Status describes the linked container. Web availability is untested.')
-  saveControl(p,next)
+  saveControl(p,next,baseline)
 }
 let rearranging=false
 function arrange(p){
@@ -396,6 +562,7 @@ function arrange(p){
     const moved=grid.querySelector('[data-index="'+b+'"] button')
     moved?.focus()
     feedback.textContent=moved?.ariaLabel||''
+    if(standalone)grid.dispatchEvent(new Event('change',{bubbles:true}))
   }
   function paint(){
     grid.replaceChildren()
@@ -439,7 +606,13 @@ function arrange(p){
       }
     }
   }
-  paint();saveControl(panel,next)
+  paint()
+  if(standalone){
+    scopedControls(panel,next,structuredClone(next))
+    button(panel,'Cancel',()=>{destination=null;finishDraft('Order unchanged')})
+    return
+  }
+  saveControl(panel,next)
   button(panel.lastElementChild,'Cancel',()=>{dirty=()=>false;rearranging=false;window.ridgeEditing=false;render()})
 }
 function markdown(p,text){

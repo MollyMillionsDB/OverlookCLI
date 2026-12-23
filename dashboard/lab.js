@@ -95,6 +95,57 @@ function alerts(d){
   }
   return [...failures.values(),...list]
 }
+// Identity is scoped to the runtime. Names and routes alone cannot join runtimes.
+function serviceEvidence(d){
+  const found=new Map(),unlinked=new Set()
+  for(const row of [...d.docker,...d.checks]){
+    const kind=row.kind||'container'
+    if(!row.name||!(kind==='container'||kind==='unit'&&row.name.endsWith('.service')))continue
+    const id=kind+':'+row.name
+    if(!found.has(id))found.set(id,{id,kind,name:row.name,health:new Set(),routes:new Set(),status:new Set()})
+    const item=found.get(id)
+    for(const result of [row.health,row.assessment])
+      if(['healthy','unhealthy','starting'].includes(result))item.health.add(result)
+    if(row.healthcheck)item.check=row.healthcheck
+    if(row.state||row.substate)item.status.add(row.state||row.substate)
+    if(row.assessment==='failed'||row.assessment==='dead'||row.assessment==='restarting')item.failure=row.assessment
+  }
+  const targets=new Map()
+  for(const [, ,url,backend,,,basis] of d.sources?.services||[]){
+    const key=new URL(url).href
+    if(!targets.has(key))targets.set(key,new Set())
+    targets.get(key).add(backend&&!['group','conflict'].includes(basis)?'container:'+backend:null)
+  }
+  for(const [url,ids] of targets){
+    const item=ids.size===1&&found.get([...ids][0])
+    if(item)item.routes.add(url)
+    else unlinked.add(url)
+  }
+  const rows=[...found.values()]
+  const fresh=mode!=='Stale'&&d.coverage.checks?.status==='ok'
+    &&(!d.live||Number.isFinite(d.coverage.checks.at)&&Date.now()/1000-d.coverage.checks.at<=d.coverage.checks.ttl)
+  for(const r of rows){
+    r.result=r.health.size>1?'Conflicting results':r.health.size?[...r.health][0]:
+      r.kind==='unit'?'Runtime evidence only':({absent:'No check configured',disabled:'Check disabled',configured:'Awaiting result'})[r.check]||'No check result'
+    r.checked=fresh&&!r.failure&&r.health.size===1&&['healthy','unhealthy'].includes(r.result)
+  }
+  return {rows,unlinked,fresh,checked:rows.filter(r=>r.checked)}
+}
+function serviceSummary(p,scope){
+  const {rows,unlinked,checked,fresh}=scope
+  const group=groupBox(p,'Service coverage','Each observed container or host service counts once. Multiple addresses do not add services. A running process does not confirm that an app responds.')
+  line(group,'Services with a usable health result',!rows.length?'No runtime inventory':fresh?checked.length+' of '+rows.length:'Unknown')
+  if(!fresh)el(group,'p','Incomplete or historical check sample. Treat results below as observations only.','warn')
+  if(unlinked.size)line(group,'Addresses without one confirmed backend',String(unlinked.size))
+  for(const [name,items] of [['Health checks',checked],['Other evidence',rows.filter(r=>!r.checked)]]){
+    if(!items.length)continue
+    const list=section(group,name,items.length)
+    for(const r of items)detail(list,r.name+' · '+(r.failure||r.result),{
+      Source:r.kind==='unit'?'Host service':'Container',Runtime:[...r.status].join(', ')||'Unknown',
+      'Health evidence':r.result,Addresses:[...r.routes].join(', ')||'No confirmed link',
+      'Web availability':'Not tested'})
+  }
+}
 function overview(p){
   const g=box(p,'grid overview-grid'),issues=alerts(data),h=data.history.at(-1),cs=containersOf(data)
   const headline=box(p,'summary-line')
@@ -102,14 +153,21 @@ function overview(p){
   if(issues.length)button(headline,'Inspect',()=>{if(window.ridgeJump)return window.ridgeJump('Attention');current='Attention';render()})
   p.insertBefore(headline,g)
   const checked=cs.filter(r=>['healthy','unhealthy','starting'].includes(r.health||r.assessment))
+  if(standalone){
+    const scope=serviceEvidence(data)
+    stat(g,'Services with health results',scope.rows.length&&scope.fresh?scope.checked.length+' of '+scope.rows.length:'Unknown')
+    stat(g,'Checks passed',scope.checked.length?scope.checked.filter(r=>r.result==='healthy').length+' of '+scope.checked.length:'—')
+    button(p,'See service coverage',()=>window.ridgeJump('Coverage'))
+  }else{
   stat(g,'Passed container checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+checked.length:'—')
   if(cs.length)stat(g,'Containers reporting health',checked.length+' of '+cs.length,100*checked.length/cs.length)
+  }
   stat(g,'CPU usage',pct(h?.cpu),h?.cpu)
   spark(g,'cpu')
   stat(g,'Memory used',pct(h?.memory),h?.memory)
   spark(g,'memory')
-  if(!cs.length)el(p,'p','No container evidence in this sample.','warn')
-  if(cs.length)el(p,'p',cs.length+' containers · '+cs.filter(c=>c.assessment==='running_unchecked').length+' running without a check result · '+cs.filter(c=>!c.assessment).length+' unassessed.','muted')
+  if(!standalone&&!cs.length)el(p,'p','No container evidence in this sample.','warn')
+  if(!standalone&&cs.length)el(p,'p',cs.length+' containers · '+cs.filter(c=>c.assessment==='running_unchecked').length+' running without a check result · '+cs.filter(c=>!c.assessment).length+' unassessed.','muted')
   displayIssues(p,issues.slice(0,5))
   if(issues.length>5)el(p,'small','See Attention for all '+issues.length+' entries.')
 }
@@ -146,32 +204,47 @@ function host(p){
   for(const r of data.checks.filter(r=>r.kind==='pressure'&&r.sample==='some'))
     line(p,r.name.toUpperCase()+' pressure · 60s',pct(r.avg60))
 }
-let metric='CPU',duration='15 min',charts=[]
+let comparisons=[],metric='CPU',duration='15 min',charts=[]
 function chart(p){
   const metrics={'CPU':'cpu','Memory':'memory','CPU pressure':'cpu_psi','I/O pressure':'io_psi','Memory pressure':'memory_psi'}
   const bar=box(p,'stack'),key=select(bar,'Metric',Object.keys(metrics),draw),span=select(bar,'Window',['360 min','60 min','15 min','5 min'],draw)
   key.value=metric;span.value=duration
-  const compare=select(bar,'Compare',['Single metric','CPU + Memory'],draw)
+  const compare=standalone?null:select(bar,'Compare',['Single metric','CPU + Memory'],draw)
+  const controls=box(bar,'stack')
   const area=box(p,'plot'),caption=el(p,'small')
   let plot
   function draw(){
     p.querySelector('details.bounded')?.remove()
-    if(compare.selectedIndex&&!['CPU','Memory'].includes(key.value))key.value='CPU'
-    key.disabled=!!compare.selectedIndex
+    if(compare?.selectedIndex&&!['CPU','Memory'].includes(key.value))key.value='CPU'
+    key.disabled=!!compare?.selectedIndex
     metric=key.value;duration=span.value
     const end=data.history.at(-1)?.at,start=end-parseInt(duration)*60,field=metrics[metric]
     const rows=data.history.filter(s=>s.at>=start),values=rows.map(s=>s[field]).filter(Number.isFinite)
     plot?.destroy();charts=charts.filter(c=>c!==plot);area.replaceChildren()
-    const extra=field==='cpu'?'memory':'cpu',label=extra==='cpu'?'CPU':'Memory'
+    if(standalone){
+      comparisons=comparisons.filter(x=>x!==metric)
+      controls.replaceChildren()
+      const choices=Object.keys(metrics).filter(x=>x!==metric&&!comparisons.includes(x))
+      if(choices.length){
+        const add=select(controls,'Add metric',['Add metric…',...choices],value=>{
+          if(add.selectedIndex){comparisons.push(value);draw();controls.querySelector('select,button')?.focus()}
+        })
+      }
+      for(const name of comparisons)button(controls,'Remove '+name,()=>{
+        comparisons=comparisons.filter(x=>x!==name);draw();controls.querySelector('select,button')?.focus()
+      })
+    }
+    const names=standalone?comparisons:compare.selectedIndex?[metric==='CPU'?'Memory':'CPU']:[]
+    const series=[metric,...names]
     function summary(title,k){
       const nums=rows.map(s=>s[k]).filter(Number.isFinite)
       if(!nums.length)return title+' · No values'
-      return title+' · '+nums.length+' readings · latest '+pct(rows.at(-1)[k])+' · low '+pct(Math.min(...nums))+
+      return title+' · '+nums.length+' readings · latest '+pct(nums.at(-1))+(rows.at(-1)[k]==null?' (last sample missing)':'')+' · low '+pct(Math.min(...nums))+
         ' · mean '+pct((nums.reduce((a,b)=>a+b)/nums.length).toFixed(1))+' · high '+pct(Math.max(...nums))
     }
     caption.style.whiteSpace='pre-line'
-    caption.textContent=summary(metric,field)+(compare.selectedIndex?'\n'+summary(label,extra):'')
-    area.hidden=values.length<2&&(!compare.selectedIndex||rows.filter(s=>Number.isFinite(s[extra])).length<2)
+    caption.textContent=series.map(x=>summary(x,metrics[x])).join('\n')
+    area.hidden=series.every(x=>rows.filter(s=>Number.isFinite(s[metrics[x]])).length<2)
     if(area.hidden){caption.textContent+=' · Waiting for more samples';return}
     const clock=x=>new Date(x*1000).toLocaleTimeString([],{hour12:false})
     caption.textContent+='\n'+Math.round((end-rows[0].at)/6)/10+' of '+duration+' · local time'
@@ -181,23 +254,28 @@ function chart(p){
       if(last&&s.at-last.x>(data.live?35:120))points.push({x:last.x+1,y:null})
       points.push({x:s.at,y:s[field]??null})
     }
-    const second=compare.selectedIndex?[{label:label+' %',data:points.map(({x})=>({x,y:null})),
-      borderColor:'#94bfff',borderDash:[5,3],borderWidth:2,pointRadius:0}]:[]
-    if(second.length){
-      const samples=new Map(rows.map(s=>[s.at,s[extra]]))
-      for(const point of second[0].data)point.y=samples.get(point.x)??null
-    }
+    const pressure=series.filter(x=>metrics[x].includes('psi'))
+    const mixed=standalone&&pressure.length&&pressure.length!==series.length
+    const axis=name=>mixed&&pressure.includes(name)?'pressure':'y'
+    const second=names.map((name,i)=>{
+      const samples=new Map(rows.map(s=>[s.at,s[metrics[name]]]))
+      return {label:name+' %',yAxisID:axis(name),data:points.map(({x})=>({x,y:samples.get(x)??null})),
+        borderColor:standalone?['#96410e','#494799','#a12659','#435865'][i]:'#94bfff',
+        borderDash:[5+i*2,3],borderWidth:2,pointRadius:rows.length<20?3:0}
+    })
     const canvas=el(area,'canvas');canvas.role='img';canvas.ariaLabel=caption.textContent
     const light=document.body.classList.contains('assembly')
-    plot=new Chart(canvas,{type:'line',data:{datasets:[{label:metric+' %',data:points,borderColor:light?'#15725e':'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0},...second]},
+    plot=new Chart(canvas,{type:'line',data:{datasets:[{label:metric+' %',yAxisID:axis(metric),data:points,borderColor:light?'#15725e':'#74e0bd',backgroundColor:'#74e0bd17',fill:true,borderWidth:2,pointRadius:values.length<20?3:0},...second]},
       options:{animation:false,maintainAspectRatio:false,interaction:{intersect:false,mode:'nearest',axis:'x'},
         plugins:{legend:{display:!!second.length,labels:{color:light?'#334a42':'#c6d5e4'}},tooltip:{callbacks:{title:items=>clock(items[0].parsed.x)}}},
         scales:{x:{type:'linear',min:rows[0].at,max:end,ticks:{callback:clock,maxTicksLimit:6,color:light?'#455b52':'#aabfd1'}},
-          y:{min:0,max:field.includes('psi')?Math.max(1,...values):100,ticks:{color:light?'#455b52':'#aabfd1',callback:x=>x+'%'},grid:{color:light?'#d6ddd4':'#304153'}}}}})
+          ...(mixed?{pressure:{type:'linear',position:'right',min:0,suggestedMax:1,
+            title:{display:true,text:'Pressure (%)'},grid:{drawOnChartArea:false},ticks:{callback:x=>x+'%'}}}:{}),
+          y:{title:{display:!!mixed,text:'Usage (%)'},min:0,max:series.every(x=>metrics[x].includes('psi'))?Math.max(1,...rows.flatMap(r=>series.map(x=>r[metrics[x]]).filter(Number.isFinite))):100,ticks:{color:light?'#455b52':'#aabfd1',callback:x=>x+'%'},grid:{color:light?'#d6ddd4':'#304153'}}}}})
     charts.push(plot)
     const table=section(area.parentElement,'Sample values',rows.length)
     table.className='bounded'
-    for(const s of rows)line(table,clock(s.at),(second.length?metric+' ':'')+pct(s[field])+(second.length?' · '+label+' '+pct(s[extra]):''))
+    for(const s of rows)line(table,clock(s.at),series.map(x=>(second.length?x+' ':'')+pct(s[metrics[x]])).join(' · '))
   }
   draw()
 }
@@ -349,6 +427,8 @@ function monitoring(root){
   const problems=alerts(data).filter(t=>!t.startsWith('Source · ')&&!t.startsWith('KB · '))
   if(problems.length)displayIssues(p,problems)
   else el(p,'p','No issues reported in the available evidence.')
+  if(standalone)serviceSummary(root,serviceEvidence(data))
+  else{
   p=groupBox(root,'Application health','Docker health results describe containers. A running process alone cannot confirm application health.')
   const grid=box(p,'grid overview-grid')
   const count=state=>fleet.filter(c=>c.assessment===state).length
@@ -371,6 +451,7 @@ function monitoring(root){
     if(!rows.length)continue
     const list=section(p,label,rows.length,rows.some(c=>c.assessment==='unhealthy'))
     for(const c of rows)line(list,c.name,healthText(c),tone(c.assessment))
+  }
   }
   const monitors=groupBox(root,'Monitoring systems','Last recorded results. Native monitors own notification delivery.')
   p=monitors
@@ -404,6 +485,7 @@ function monitoring(root){
 
 }
 function coverage(p){
+  if(standalone)serviceSummary(p,serviceEvidence(data))
   const all=containersOf(data),links=imported?data.sources?.services||[]:config
   const proxy=data.sources?.proxy
   if(proxy){
@@ -417,14 +499,14 @@ function coverage(p){
     el(panel,'small','Literal root routes only. Configuration does not prove availability.')
     if(proxy.issues?.length)el(panel,'p',proxy.issues.join(', '),'warn')
   }
-  const mapped=new Set(links.map(entry=>entry[imported?3:4]).filter(Boolean))
+  const mapped=standalone?new Set(serviceEvidence(data).rows.filter(r=>r.routes.size).map(r=>r.name)):new Set(links.map(entry=>entry[imported?3:4]).filter(Boolean))
   const inventory=all.filter(c=>!c.observation)
   const unmapped=inventory.filter(c=>!mapped.has(c.name)).map(c=>c.name)
   const unmatched=[...mapped].filter(name=>!inventory.some(c=>c.name===name))
   if(data.coverage.docker?.status!=='ok')
     line(p,'Container link coverage',absence('docker'),'warn')
   else
-    detail(p,'Launcher · '+links.length+' URLs · '+unmapped.length+' containers without confirmed links',{
+    detail(p,(standalone?'Service addresses · ':'Launcher · ' )+links.length+' URLs · '+unmapped.length+(unmapped.length===1?' container':' containers')+' without confirmed links',{
       unclassified:unmapped.join(', ')||'None observed','configured but unseen':unmatched.join(', ')||'None observed'})
   if(unmapped.length){
     const group=section(p,'Containers without confirmed URL mappings',unmapped.length)
