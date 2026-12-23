@@ -5,6 +5,15 @@ Use the [standard](standard.md) with the existing [discovery contract](../design
 This baseline identifies durable boundaries. Use the [journeys and checks](journeys.md) for supported outcomes.
 No item here asserts that the product has passed review.
 
+## Ridge 1.0 scope
+
+Use the [standalone release plan](../roadmap.md#ridge-10-plan). Run core
+journeys on a clean installation with no KB, publisher, task provider or
+Docker requirement. Repeat with legacy configuration and verify KB access
+stays inactive. Retain prototype KB tests as regression evidence. Any reachable
+private path still blocks core acceptance until isolated or verified.
+The deferred KB review remains mandatory before enabling those capabilities.
+
 ## What must remain dependable
 
 - **Discovery.** Keep the local, read-only standard-library CLI usable on its

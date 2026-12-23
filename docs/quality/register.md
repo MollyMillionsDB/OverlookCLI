@@ -195,3 +195,25 @@ Edge synthetic review includes a collapsed service at 375px, Back with an
 edit, manual revert, navigation after save, narrow keyboard reorder and
 discard, feed conflict/retry, and Escape during task creation. Confirm
 comprehension with the owner and complete independent VA before sign-off.
+
+### Owner checkpoint and reproduction · 2026-12-23
+
+Baseline 72118c8, workspace synthetic comparison build, in-app browser over
+temporary loopback. The downloaded file tab was inaccessible. This was an
+implementer walkthrough after owner feedback, not independent acceptance.
+No production observations, task writes or runtime changes.
+
+| Finding | Evidence and outcome required |
+| --- | --- |
+| QA-29 · R10 | Edit Cinema, choose Home, then discard. Services remained at scroll 0. Repeat and Save left Services at 505 px. Settings Save left Preferences at 664 px. Resume the intended destination once and acknowledge the outcome. Cancel or failed save must retain edits. Verify with two drafts, Back and Forward. |
+| QA-30 · R12 | Choose Book. Cinema kept the play glyph until Save. Open Transfers and both display-name inputs remain visible. Preview changes immediately, keep one open editor, equalize collapsed cards and retain title badges. Local actions affect one draft. Leaving a section exposes batch review. |
+| QA-31 · R18 | I/O pressure survived a Storage round trip. CPU + Memory replaced it with a disabled CPU field. Support additive comparison, labelled scales, gaps and summaries. |
+| QA-32 · R10, R14, K4 | All in Projects reverted to in-progress after Home. Done and Library also reverted in the walkthrough. Rows concatenate raw statuses. Preserve equivalent core filters for the session. Revisit project-specific labels, alignment and defaults only if Projects returns. |
+| QA-33 · R11, R13, R19 | Two columns at 960 CSS px put news below Tasks. Three at 1100 and 1280. Trial tighter margins, restrained corners, larger clock and no decorative arrows. Test readability before setting a breakpoint. Retain the wide banner and accessible navigation. |
+| QA-34 · D5–D7, R16–R17 | Observed Selected storage, Native units, namespace wording and Docker-only coverage language. Explain network, service and path scope first. Present missing checks separately from incidents. Synthetic data cannot establish remote capacity or actual service health. Verify at DA and V3. |
+
+QA-23 follows K1 if isolated. P3 and PA must demonstrate that disabled
+features cannot disclose data or issue requests. QA-24 concurrent preference
+writes remain in PA. No waiver of independent review. The previous R9
+confirmation flow is superseded as a design target by R10. Existing evidence
+describes the prototype, not completion of the revised behaviour.

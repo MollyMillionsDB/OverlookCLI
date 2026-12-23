@@ -1,5 +1,7 @@
 # Development roadmap
 
+[Current Ridge 1.0 scope and dependencies](#ridge-10-plan) supersede earlier release sequencing. Earlier decisions remain for traceability.
+
 Finite development project; execution in numbered order. Historical Phase 0
 and Phase 1A–1E references in earlier evidence correspond to steps 1 and 2.
 The former Phase 2 monitoring integration is now steps 3–8, the former
@@ -116,7 +118,7 @@ The owner approved 9A–9G as isolated development. [Component lab](https://gith
   Keep native scheduling and notifications unchanged. Retained alert
   transitions need historical evidence in step 10.
 
-## Current execution plan
+## Earlier execution plan
 
 ## Approved workstream allocation (2026-12-22)
 
@@ -188,7 +190,7 @@ requesting technical input, but do not bypass the delegation approval gate.
 No live task writes, private read expansion, production changes or native
 monitor changes are authorized. Session and allowance limits remain external.
 
-## Current checkpoint
+## Prototype checkpoint
 
 Implementation evidence is recorded in the quality register. P1/P2, D1–D4
 (including provider isolation), R3, R1, S1, R4, R6, R7 and R8 have synthetic
@@ -211,3 +213,56 @@ requires fresh approval.
 See the quality register. PA remains open and R2 waits. R9 has a synthetic
 implementation checkpoint including browser navigation. VA can resume
 after approval for independent review. DA also remains open.
+
+## Ridge 1.0 plan
+
+2026-12-23 · Planning checkpoint against 72118c8. Scope agreed in principle.
+Wait for owner review of sequencing before implementation. Continue to apply
+the autonomous branch rules and obtain separate approval for every new agent.
+
+Ridge is a daily operational dashboard. The standalone release must be
+useful without a KB, Git access, a publisher, Docker or configured feeds.
+Keep the full-width landscape, clock and compact performance panel as its
+signature. Ordinary widgets and shortcuts can move independently below it.
+Never make a new install configure a provider just to dismiss a warning.
+
+### Sequence and acceptance
+
+Use the existing Overlook-Project-Tracker.xlsx. Tasks names exact dependencies,
+Outcomes defines closure and Project Plan groups parallel work. Stages are
+dependency depth, not estimates. Counts stop at SHIP. DA and PA reviews began
+on the prototype but their new prerequisites must finish before sign-off.
+
+1. Begin with P3. Remove runtime KB dependencies, navigation, search results,
+   credentials, reads and writes from the standalone path. Preserve old tests
+   and compatibility evidence. Verify fresh and upgraded profiles, no phantom
+   data and no background calls. P4 adds bounded, revision-checked local lists.
+   PA independently verifies the actual standalone boundary including
+   simultaneous writers, interrupted writes, restart and exposure.
+2. In parallel R11 trials compact three-column Home and simpler typography.
+   D5 reconciles service identities across runtimes and D7 establishes safe
+   capacity evidence. D6 combines compatible health evidence without assuming
+   reachability. DA verifies scope and native parity, retaining QA-04 and Q7c.
+3. R10 establishes contextual saves and navigation once for all editors.
+   Apply it to Services R12, the Home editor R13 and local tasks R14.
+   R15 binds each widget to one named list. R19 is an owner check of density,
+   shortcuts and Home editing before VA. R16–R18 cover health, storage,
+   topology and metric comparisons. See the quality register for reproductions.
+4. Generic public and authenticated RSS (R2) requires PA, S1 and R10.
+   Follow with F1 and IA. Retain the direct transfer-client link. Verify
+   credentials and provider isolation again with the actual integration.
+5. DA, PA, VA and IA converge at V1 regression and V2 operational safety.
+   V3 requires fresh live evidence. Record any unverified shares or services.
+   SHIP requires owner release approval. Deployment requires separate authority.
+
+### After release
+
+Snapshot history remains after SHIP. X0 reviews all deferred candidates
+using real experience. It does not authorize implementation. X1 covers further
+embedding and X2 covers optional providers, advanced presentation and standalone
+Kanban. Keep the KB integration epic together under Deferred items. P1 and R8
+are completed prototype evidence, excluded from core totals. K1 revisits provider
+boundaries and private note safety, K2 previews reversible migration, K3 evaluates
+two-way task operations and K4 assesses commands, project associations, publishing,
+workflow views and enrichment. No dual authority or silent migration. Require
+independent KB privacy and mutation review before any return to service.
