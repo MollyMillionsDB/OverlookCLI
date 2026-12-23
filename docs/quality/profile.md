@@ -14,6 +14,12 @@ stays inactive. Retain prototype KB tests as regression evidence. Any reachable
 private path still blocks core acceptance until isolated or verified.
 The deferred KB review remains mandatory before enabling those capabilities.
 
+Before changing a Ridge surface, find its task in the [decision table](references.md#ridge-10-decisions)
+and use the corresponding [release checks](journeys.md#ridge-10-checks).
+Read the linked comparison if the choice is unclear. Record departures with
+evidence. Trial values are starting points for rendered checks. Older research
+follow-ups and prototype examples do not add release requirements.
+
 ## What must remain dependable
 
 - **Discovery.** Keep the local, read-only standard-library CLI usable on its

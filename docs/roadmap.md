@@ -226,6 +226,10 @@ Keep the full-width landscape, clock and compact performance panel as its
 signature. Ordinary widgets and shortcuts can move independently below it.
 Never make a new install configure a provider just to dismiss a warning.
 
+Use the [Ridge decisions](quality/references.md#ridge-10-decisions) and
+[release checks](quality/journeys.md#ridge-10-checks) alongside each task.
+The research has been incorporated for planning. No acceptance status changes.
+
 ### Sequence and acceptance
 
 Use the existing Overlook-Project-Tracker.xlsx. Tasks names exact dependencies,
@@ -240,9 +244,11 @@ on the prototype but their new prerequisites must finish before sign-off.
    PA independently verifies the actual standalone boundary including
    simultaneous writers, interrupted writes, restart and exposure.
 2. In parallel R11 trials compact three-column Home and simpler typography.
-   D5 reconciles service identities across runtimes and D7 establishes safe
-   capacity evidence. D6 combines compatible health evidence without assuming
-   reachability. DA verifies scope and native parity, retaining QA-04 and Q7c.
+   D5 reconciles service identities across runtimes. D6 combines compatible
+   health evidence without assuming reachability. Hold D7 remote capacity
+   for the owner's proposal after independent work. Leave its design open.
+   Keep the D7 dependencies for R17 and DA. DA verifies scope and native
+   parity, retaining QA-04 and Q7c.
 3. R10 establishes contextual saves and navigation once for all editors.
    Apply it to Services R12, the Home editor R13 and local tasks R14.
    R15 binds each widget to one named list. R19 is an owner check of density,

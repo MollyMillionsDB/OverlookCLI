@@ -1,7 +1,32 @@
 # Q2 and Q3 • Reference designs and architecture decisions
 
-Assessment of Ridge 9M.21. These recommendations inform scope review. The
-linked products illustrate specific behaviours. No dependency change is approved.
+## Ridge 1.0 decisions
+
+Use the [release sequence](../roadmap.md#ridge-10-plan) for scope and the
+[checks](journeys.md#ridge-10-checks) for verification. The comparisons below
+refer to the prototype at 72118c8 and the [finding register](register.md).
+The five research notes record documentation reviews. Their open questions
+are historical leads, not instructions to expand the release. Where advice
+differs, follow the release plan and this table. No new dependency is required.
+
+| Task | Existing behaviour or risk | Convention to carry forward |
+| --- | --- | --- |
+| P3, P4 | The assembly exposes Knowledge and Work. The task writer in ridge.py targets document rows. | [Home Assistant local lists](../research/ridge-1.0/02-tasks-and-service-model.md) and [first use](../research/ridge-1.0/03-dashboard-conventions.md) support a useful first run. Start with one local list. Store tasks separately from preferences. Keep legacy private data inactive and intact. |
+| R10 | The navigation guard interrupts the destination. QA-29 records the second click and scroll jump. | [Editing and search](../research/ridge-1.0/05-storage-editing-search.md) extends the R9 feedback pattern. Show local actions in the active dirty section. Keep a title marker when folded. Review outstanding changes together on leaving a dirty scope. |
+| R11, R13 | The assembly assigns content to fixed columns. Shortcut arrangement depends on a hold gesture. | [Home Assistant sections](../research/ridge-1.0/01-feeds-and-home.md) and [Glance and Homepage](../research/ridge-1.0/03-dashboard-conventions.md) inform explicit Edit Home below the fixed wide landscape, clock and compact meters. Keep visual and reading order predictable. Trial denser spacing, smaller corners, sans-serif and larger clock. Drop decorative header stripes and arrows while preserving obvious links. |
+| D5, R12 | URL matching, saved icon lookup and first-result Enter can conceal ambiguity. QA-30 records competing editors. | [Homarr](../research/ridge-1.0/02-tasks-and-service-model.md) separates services, launch targets, connections and widgets. Give each its own identity. Use one catalogue with a single expanded editor. [Search](../research/ridge-1.0/05-storage-editing-search.md) uses the same aliases and distinguishes inspect from launch. |
+| R14, R15 | The prototype checklist couples a display row to one external source. | [Task cards](../research/ridge-1.0/02-tasks-and-service-model.md) and [task views](../research/ridge-1.0/03-dashboard-conventions.md) suggest an inline add action, active items first and discoverable completed and archived groups. Bind each widget to one stable list ID. Allow repeated instances. Keep boards and KB workflows deferred. |
+| D6, R16 | A container check count cannot answer whether a service works. | [Netdata and Grafana](../research/ridge-1.0/04-monitoring-and-history.md) and [runtime evidence](../research/ridge-1.0/05-storage-editing-search.md) suggest service symptoms first, evidence and coverage next. Keep existing native authority. A second display of Docker state adds no independent check. |
+| R17, R18 | QA-34 found unexplained graph and storage labels. The lab hardcodes CPU plus Memory. | [Investigation and comparison](../research/ridge-1.0/04-monitoring-and-history.md) supports a focused graph with an equivalent list and additive metrics. Use plain storage group names with technical details beneath. D7 remains open. |
+| R2, F1 | live.py schedules named sources. ridge.py accepts three feed keys. providers.py expects an RSS channel and recognizes specific discussion links. | Separate [subscriptions](../research/ridge-1.0/01-feeds-and-home.md) from [widget presentation](../research/ridge-1.0/05-storage-editing-search.md). Reuse one compact renderer. Trial five visible entries, newest first, with bounded expansion. Trial inherited 30-minute refresh and a 15-minute minimum subject to publisher limits and backoff. These timings are local hypotheses. |
+| R5 | The transfer card already offers a direct client link before checking RPC and ranks four rows. | Retain that separation per the [service model](../research/ridge-1.0/02-tasks-and-service-model.md). Leave management in the client. Embedding stays deferred. |
+
+## Prototype context
+
+The following 9M.21 observations explain earlier decisions. Checklist projection
+applies only to deferred KB work. R10 supersedes the R9 single-bar rule.
+R13 covers the bounded Home editor. R2 covers private connection setup within
+the approved server boundary.
 
 ## Interaction decisions
 
