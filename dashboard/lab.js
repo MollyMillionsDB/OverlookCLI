@@ -99,7 +99,7 @@ function overview(p){
   const g=box(p,'grid overview-grid'),issues=alerts(data),h=data.history.at(-1),cs=containersOf(data)
   const headline=box(p,'summary-line')
   el(headline,'strong',issues.length?issues.length+' requiring attention':'No issues reported',issues.length?'warn':'accent')
-  if(issues.length)button(headline,'Inspect',()=>{current='Attention';render()})
+  if(issues.length)button(headline,'Inspect',()=>{if(window.ridgeJump)return window.ridgeJump('Attention');current='Attention';render()})
   p.insertBefore(headline,g)
   const checked=cs.filter(r=>['healthy','unhealthy','starting'].includes(r.health||r.assessment))
   stat(g,'Passed container checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+checked.length:'—')

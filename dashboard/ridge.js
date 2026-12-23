@@ -9,15 +9,50 @@ async function post(kind,value){
   const res=await fetch(kind,{method:'POST',headers:{'Content-Type':'application/json','X-Ridge':'1'},
     body:JSON.stringify(value),signal:AbortSignal.timeout(12000)})
   if(res.status===409&&kind!=='preferences')throw Error('The knowledge base changed. Refresh and check the latest document before retrying.')
-  if(!res.ok)throw Error(res.status===409?'Changed elsewhere. Copy your edits, then reload saved settings and reapply them.':
+  if(!res.ok)throw Error(res.status===409?'Changed elsewhere. Copy your edits, discard changes, then reload saved settings and reapply them.':
     'Request failed. Check source, permissions and input. Verify changes before retrying.')
   return res.json()
 }
-let saving=false,dirty=()=>false
-window.ridgeDirty=()=>saving||dirty()
+let saving=false,dirty=()=>false,reviewDraft=()=>{}
+const iconNames=['Play','Transfers','Book','Sync','Library','Shield','Photo','Calendar','Chevron','Map']
+function draftChanges(before,after,services){
+  const changes=[]
+  const compare=(id,label,a,b)=>{
+    if(JSON.stringify(a)===JSON.stringify(b))return
+    const format=v=>typeof v==='boolean'?(v?'On':'Off'):Array.isArray(v)?v.join(', ')||'None':String(v||'Default')
+    changes.push({id,label,description:format(a)+' → '+format(b)})
+  }
+  compare('home','Landscape',before.light||'Auto',after.light||'Auto')
+  compare('auto','Show new services',before.auto!==false,after.auto!==false)
+  for(const [id,title] of Object.entries({projects:'In progress',tasks:'Tasks',downloads:'Transfer activity',...feeds})){
+    compare(feeds[id]?id:'home',title+' on Home',!before.hidden?.includes(id),!after.hidden?.includes(id))
+    if(!feeds[id])continue
+    for(const [key,name] of Object.entries({limit:'entries',include:'include',exclude:'exclude',category:'category'})){
+      const get=x=>x.feeds?.[id]?.[key]||(key==='limit'?x.count||5:'')
+      compare(id,title+' · '+name,get(before),get(after))
+    }
+  }
+  const pins=x=>x.pins||data.sources?.priority||[]
+  compare('pins','Priority documents',pins(before),pins(after))
+  for(const [url,a] of Object.entries(before.apps||{})){
+    const b=after.apps?.[url],name=services.get(url)||a.name||new URL(url).host
+    if(!b){changes.push({id:url,label:name,description:'Remove saved customization'});continue}
+    for(const [key,title] of Object.entries({show:'on Home',name:'display name',category:'category',icon:'icon',order:'position'})){
+      const get=x=>key==='order'?x.order+1:key==='icon'&&/^@\d$/.test(x.icon)?iconNames[x.icon[1]]:x[key]|| (key==='show'?false:'')
+      compare(url,name+' · '+title,get(a),get(b))
+    }
+  }
+  return changes
+}
+let taskEditor=null
+window.ridgeDirty=()=>saving||dirty()||!!taskEditor?.changed()
 function leaveDraft(){
+  if(taskEditor){
+    if(taskEditor.changed()){taskEditor.warn();return false}
+    taskEditor.close()
+  }
   if(saving){message('Wait for the current save to finish.');return false}
-  if(dirty()&&!confirm('Discard unsaved changes? Cancel to keep editing.'))return false
+  if(dirty()){reviewDraft();return false}
   dirty=()=>false
   return true
 }
@@ -45,8 +80,41 @@ function saveControl(p,next){
     target.scrollIntoView({block:'center',behavior:'instant'})
   }
   const baseVersion=version,original=JSON.stringify(next)
-  dirty=()=>JSON.stringify(next)!==original
-  const bar=box(p,'stack')
+  const before=JSON.parse(original)
+  const services=new Map(links().map(r=>[r.url,r.name]))
+  const changes=()=>draftChanges(before,next,services)
+  dirty=()=>changes().length>0
+  const bar=box(p,'stack draftBar')
+  const review=el(bar,'details')
+  const summary=el(review,'summary')
+  summary.setAttribute('aria-live','polite')
+  const list=box(review,'draftList')
+  el(review,'small','Save or discard before leaving. Close this list to keep editing.')
+  const refresh=()=>{
+    if(!bar.isConnected)return
+    const pending=changes(),ids=new Set(pending.map(x=>x.id))
+    bar.classList.toggle('pending',!!pending.length)
+    document.body.classList.toggle('hasDraft',!!pending.length)
+    review.hidden=discard.hidden=!pending.length
+    if(!pending.length)review.open=false
+    summary.textContent=pending.length+' unsaved change'+(pending.length===1?'':'s')
+    list.replaceChildren()
+    for(const item of pending){
+      const row=box(list)
+      el(row,'strong',item.label)
+      el(row,'span',item.description)
+    }
+    for(const node of p.querySelectorAll('[data-draft]'))node.classList.toggle('modified',ids.has(node.dataset.draft))
+  }
+  reviewDraft=()=>{refresh();review.open=true;summary.focus()}
+  for(const type of ['input','change','click','pointerup','keydown'])p.addEventListener(type,refresh)
+  const discard=button(bar,'Discard changes',()=>{
+    if(saving)return
+    dirty=()=>false;rearranging=false;window.ridgeEditing=false
+    render();message('Changes discarded')
+    notice.scrollIntoView({block:'nearest'})
+  })
+  review.hidden=discard.hidden=true
   const save=button(bar,'Save changes',async()=>{
     if(saving)return
     const payload=structuredClone(next)
@@ -81,14 +149,15 @@ function saveControl(p,next){
         ;(shortcut||target.querySelector('button'))?.focus()
       }else{
         report(label,target)
-        target?.parentElement.querySelector('.saveStatus + .stack button')?.focus({preventScroll:true})
+        target?.parentElement.querySelector('.saveStatus + .stack button.active')?.focus({preventScroll:true})
       }
-    }catch(e){report(e.message)}
+    }catch(e){review.open=false;report(e.message)}
     finally{saving=false;p.inert=false}
   },'active')
   save.disabled=!ready
   if(isLive)button(bar,'Reload saved settings',async()=>{
-    if(saving||dirty()&&!confirm('Replace this draft with the saved settings?'))return
+    if(saving)return
+    if(dirty()){reviewDraft();return}
     saving=true;p.inert=true
     try{if(await loadPrefs()){dirty=()=>false;render();message('Saved settings loaded')}}
     finally{saving=false;p.inert=false}
@@ -125,6 +194,7 @@ function settings(p){
   const next=structuredClone(prefs),sources=data.sources||{}
   el(p,'p',isLive?'Shared on this server. Save to apply to other devices.':'Preview · preferences last until reload.','muted')
   const top=groupBox(p,'Home dashboard','Choose which sections appear on Home. Hiding a section leaves its data and connection intact.')
+  top.dataset.draft='home'
   const bar=box(top,'stack')
   el(bar,'span','Landscape')
   select(bar,'Landscape',['Auto','Dawn','Day','Sunset','Night'],v=>next.light=v).value=prefs.light||'Auto'
@@ -142,6 +212,7 @@ function settings(p){
     const block=groupBox(p,'Feeds','These filters affect existing feeds on Home. Connections are configured on the server. Separate keywords with commas. Any inclusion matches, exclusions win.')
     for(const k of available){
       const row=el(block,'details')
+      row.dataset.draft=k
       el(row,'summary',feeds[k]+(k==='news'?'':' · Private RSS'))
       toggle(row,k,'Show on Home')
       const rules=(next.feeds??={})[k]??={}
@@ -154,6 +225,7 @@ function settings(p){
   }
   if(sources.kb){
     const block=groupBox(p,'Priority documents','Pinned documents appear here in order. Active projects also move up on Home.')
+    block.dataset.draft='pins'
     const pins=[...(prefs.pins||sources.priority||[])]
     const changed=()=>{next.pins=pins;paint()}
     const list=box(block,'pinlist')
@@ -229,10 +301,12 @@ function catalog(p){
   el(miss,'span','No matching services.').setAttribute('role','status')
   button(miss,'Clear search',()=>{filter.value='';filter.oninput();filter.focus()})
   check(p,'Show new services on Home',prefs.auto!==false,on=>next.auto=on)
+  p.lastElementChild.dataset.draft='auto'
   const list=box(p,'catalog')
-  const labels=['Play','Transfers','Book','Sync','Library','Shield','Photo','Calendar','Chevron','Map']
+  const labels=iconNames
   for(const {r,i} of items){
     const row=next.apps[r.url],card=box(list,'serviceCard')
+    card.dataset.draft=r.url
     card.dataset.search=serviceIndex(r)
     const head=box(card,'serviceHead')
     entry(head,r,i,true)
@@ -266,7 +340,8 @@ function catalog(p){
       paint()
       button(fields,'Restore defaults',()=>{
         Object.assign(row,{icon:'',name:'',category:'',show:next.auto!==false,order:i})
-        delete next.apps[r.url]
+        if(prefs.apps?.[r.url])delete next.apps[r.url]
+        else next.apps[r.url]=row
         controls()
         el(fields,'small','Save to clear the saved name, order, icon and visibility override.')
       })
@@ -326,6 +401,7 @@ function arrange(p){
     for(const [j,item] of visible.entries()){
       const {r}=item,index=items.indexOf(item)
       const tile=box(grid,'shortcut movable')
+      tile.dataset.draft=r.url
       const grip=button(tile,'',()=>{})
       const preview=document.createDocumentFragment()
       entry(preview,r,item.i,true)
@@ -394,8 +470,7 @@ function markdown(p,text){
   }
 }
 function openNote(name){
-  selectedNote=name
-  jump('Documents')
+  jump('Documents',{note:name})
 }
 function library(p){
   const kb=data.sources.kb
@@ -479,10 +554,14 @@ function taskList(p,compact=false){
     const input=el(dialog,'input');input.maxLength=180;input.ariaLabel='Task title';input.value=row?.title||''
     input.readOnly=!['add','edit'].includes(op)
     const msg=el(dialog,'p',isLive?'Saves to the shared KB checklist.':'Temporary demo change.','muted')
+    const status=el(dialog,'p','','notice')
+    status.setAttribute('role','status')
+    const initial=input.value
     const bar=box(dialog,'stack')
     const save=button(bar,'Confirm',async()=>{
       if(!input.value.trim()||/[\r\n]/.test(input.value))return
-      save.disabled=true
+      save.disabled=true;cancel.disabled=true;input.disabled=true
+      status.textContent='Saving…'
       try{
         await change(op,row?.index,input.value.trim())
         dialog.close()
@@ -491,10 +570,20 @@ function taskList(p,compact=false){
         const target=controls[Math.min(row?.index??controls.length-1,controls.length-1)]||scope.querySelector('.addTask,.taskPending')
         target?.focus()
       }
-      catch(e){msg.textContent=e.message;save.disabled=false}
+      catch(e){msg.textContent=e.message;save.disabled=cancel.disabled=input.disabled=false;input.oninput()}
     },'active')
-    button(bar,'Cancel',()=>dialog.close())
-    dialog.onclose=()=>dialog.remove()
+    const cancel=button(bar,'Cancel',()=>dialog.close())
+    const editorState=taskEditor={
+      changed:()=>save.disabled||input.value!==initial,
+      warn:()=>{if(!save.disabled){status.textContent='Unsaved task title. Confirm or discard before leaving.';input.focus()}},
+      close:()=>dialog.close()
+    }
+    input.oninput=()=>{
+      status.textContent=editorState.changed()?'Unsaved task title':''
+      cancel.textContent=editorState.changed()?'Discard changes':'Cancel'
+    }
+    dialog.oncancel=e=>{if(editorState.changed()){e.preventDefault();editorState.warn()}}
+    dialog.onclose=()=>{if(taskEditor===editorState)taskEditor=null;dialog.remove()}
     dialog.showModal();input.focus()
     input.onkeydown=e=>{if(e.key==='Enter'&&!input.readOnly)save.click()}
   }

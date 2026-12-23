@@ -174,8 +174,8 @@ acceptance remains open. No live documents, writes or native comparisons.
 | QA-24 | P2/R1, synthetic retest | At 128 active customizations the 129th had no recovery. Reset a saved entry, save its replacement and check only the intended URL is released. |
 | QA-25 | D4, synthetic retest | No first host sample blocked independent results. Older or repeated times stopped the lab. Test startup, clock regression and recovery in test_live. Retest real sampling at DA. |
 | QA-26 | R3/D1, synthetic retest | A named proxy group could inherit container health. A same-name unit could mask a container failure. Test separate files, both alerts and nested projection clipping. Includes remain outside inventory scope. |
-| QA-27 | VA, partial | On a narrow viewport confirmations appeared offscreen. Tested contextual saves, shortcut focus, named task actions and focus after removal. Browser Back can still exit the single-page preview. Review cross-view navigation before VA. |
-| QA-28 | Dashboard views R9, open | Owner observation, separate from independent findings. Any interaction that guards unsaved work should identify changed items and consequences before navigation, including collapsed editors. Review change, revert, discard, conflict and recovery across views. Include future guarded editors. |
+| QA-27 | VA, partial | On a narrow viewport confirmations appeared offscreen. Tested contextual saves, shortcut focus, named task actions and focus after removal. In-session Back and Forward now revisit Ridge views. Retest navigation and task cancellation at VA. |
+| QA-28 | Dashboard views R9, synthetic pass | Owner observation, separate from independent findings. Any interaction that guards unsaved work should identify changed items and consequences before navigation, including collapsed editors. Review change, revert, discard, conflict and recovery across views. Include future guarded editors. |
 
 ### Targeted integrity follow-up, 2026-12-23
 
@@ -189,3 +189,9 @@ Serialize revision check through replacement on a stable sibling ridge.lock
 in the private local directory. Test two stores racing with the same revision.
 Network filesystems and non-cooperating writers are outside this guarantee.
 Recheck independently before PA. No live reads or writes used.
+
+R9 uses one before/after comparison for Settings, Services and ordering.
+Edge synthetic review includes a collapsed service at 375px, Back with an
+edit, manual revert, navigation after save, narrow keyboard reorder and
+discard, feed conflict/retry, and Escape during task creation. Confirm
+comprehension with the owner and complete independent VA before sign-off.

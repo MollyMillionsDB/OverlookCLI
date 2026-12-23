@@ -274,3 +274,19 @@
 #home .arrange .movable .stack button{padding:3px;min-width:32px;min-height:32px}
 #home .arrange .moving{opacity:.55}
 #home .arrange small[role=status]{display:block;min-height:1.6em}
+
+/* One change review for preferences, services and Home ordering. */
+.assembly .draftBar [hidden]{display:none!important}
+.assembly.hasDraft{padding-bottom:10rem}
+.assembly .draftBar.pending{max-height:85dvh;overflow:auto;position:fixed;inset:auto 0 10px;margin:auto;width:min(94vw,700px);padding:12px 16px;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;z-index:12;background:var(--paper);border:1px solid var(--mint);border-radius:14px;box-shadow:0 6px 26px #142c2433}
+.assembly .draftBar.pending button:nth-of-type(n+3){display:none!important}
+.assembly .draftBar details{flex:1 1 11rem;min-width:0}
+.assembly .draftBar details[open]{flex-basis:100%}
+.assembly .draftBar summary{font-weight:650;cursor:pointer;color:var(--mint)}
+.assembly .draftList{max-height:30vh;overflow:auto;overflow-wrap:anywhere}
+.assembly .draftList>div{padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.assembly .draftList span{display:block;color:var(--dim)}
+.assembly .modified{box-shadow:inset 3px 0 var(--mint)}
+.assembly .setting.modified,.assembly details.modified{padding-left:10px}
+.assembly .serviceCard.modified summary::after,.assembly .ridgegroup.modified>h3::after,.assembly details.modified>summary::after,.assembly .setting.modified::after{content:"Unsaved";display:inline-block;margin-left:8px;font:600 12px system-ui;color:var(--mint);background:var(--raised);border-radius:5px;padding:2px 6px}
+@media(max-width:580px){.assembly .draftBar.pending details{flex-basis:100%}.assembly .draftBar.pending{padding:10px;justify-content:space-between;font-size:14px}}

@@ -41,22 +41,55 @@ function icon(p,i){
   const path=document.createElementNS(svg.namespaceURI,'path')
   path.setAttribute('d',shapes[i]);svg.append(path);node.append(svg)
 }
-function go(next,page){
-  if(!leaveDraft())return false
-  if(page!=='Projects')selectedProject=''
+// Browser history carries opaque positions only. Private names stay in this tab.
+const trail=new Map()
+let position=0,restoring=false
+const session=crypto.randomUUID?.()||String(performance.timeOrigin)
+const route=()=>({tab,page:current,project:selectedProject,note:selectedNote,y:window.scrollY})
+const marker=()=>({ridge:session,position})
+window.history.replaceState(marker(),'')
+window.history.scrollRestoration='manual'
+trail.set(0,route())
+window.addEventListener('popstate',event=>{
+  const state=event.state
+  if(state?.ridge!==session)return
+  if(restoring&&state.position===position){restoring=false;return}
+  const dest=trail.get(state.position)
+  if(!dest||!leaveDraft()){
+    restoring=true
+    window.history.go(position-state.position)
+    return
+  }
+  trail.set(position,route())
+  position=state.position
+  go(dest.tab,dest.page,dest,true)
+})
+function go(next,page,detail={},back=false){
+  if(!back&&!leaveDraft())return false
+  const target=page||pages[next][0]||'Overview'
+  if(!back){
+    trail.set(position,route())
+    if(tab!==next||current!==target||selectedProject!==(detail.project||'')||detail.note&&detail.note!==selectedNote){
+      for(const index of trail.keys())if(index>position)trail.delete(index)
+      position++
+      window.history.pushState(marker(),'')
+    }
+  }
+  if(!back&&['Projects','Transmission'].includes(page))views.delete(page)
+  selectedProject=detail.project||''
+  if(detail.note!==undefined)selectedNote=detail.note
   message('')
   rearranging=false;window.ridgeEditing=false
   tab=next;current=page||pages[next][0]||'Overview'
   results.hidden=true;search.value=''
   if(next==='Home'&&window.ridgeLatest?.generated>imported?.generated&&mode!=='Stale')activate(window.ridgeLatest)
   else render()
-  window.scrollTo(0,0)
+  window.scrollTo(0,detail.y||0)
+  trail.set(position,route())
   return true
 }
-function jump(n){
-  if(['Projects','Transmission'].includes(n))views.delete(n)
-  return go(owner(n),n)
-}
+function jump(n,detail){return go(owner(n),n,detail)}
+window.ridgeJump=jump
 function tick(){
   const time=new Date(),hour=time.getHours()
   home.dataset.light=prefs.light&&prefs.light!=='Auto'?prefs.light.toLowerCase():hour<6||hour>=21?'night':hour<10?'dawn':hour>=17?'sunset':'day'
@@ -80,7 +113,7 @@ for(const [key,name] of Object.entries(feeds))panels[key==='tracker'?'TorrentLee
   if(rows)renderFeed(p,rows,key!=='news')
   else el(p,'p','Feed unavailable')
 }
-window.showProject=item=>{selectedProject=item.name;jump('Projects')}
+window.showProject=item=>jump('Projects',{project:item.name})
 for(const name of Object.keys(pages))if(!['Feeds','Client'].includes(name))button($('#tabs'),name,()=>go(name))
 
 function links(){
@@ -310,10 +343,11 @@ function status(){
   if(isLive){const b=$('.tools button.active');apply.disabled=!b||b.disabled;apply.textContent=b?.textContent||'Refresh'}
 }
 apply.onclick=()=>{if(!window.ridgeDirty())$('.tools button.active')?.click()
-  else message('Your draft is still here. Save or reload saved settings before refreshing.')}
+  else reviewDraft()}
 new MutationObserver(status).observe($('header'),{subtree:true,childList:true,characterData:true})
 window.drawAssembly=()=>{
   dirty=()=>false
+  document.body.classList.remove('hasDraft')
   const front=tab==='Home'
   document.title='Overlook · '+(front?'Home':current==='Launcher'?'Services':current)
   document.body.dataset.layout='ridge'
@@ -324,7 +358,7 @@ window.drawAssembly=()=>{
   home.hidden=!front
   if(!front)for(const n of pages[tab]){
     if(tab==='Feeds'&&!(({ 'Hacker News':'news',TorrentLeech:'tracker','Latest 24 hours':'tracker_day'})[n] in data.sources))continue
-    const b=button(sub,n==='TorrentLeech'?'Latest 100':n,()=>{selectedProject='';jump(n)});b.setAttribute('aria-pressed',n===current)
+    const b=button(sub,n==='TorrentLeech'?'Latest 100':n,()=>jump(n));b.setAttribute('aria-pressed',n===current)
   }
   status()
   if(front){
@@ -343,7 +377,7 @@ document.addEventListener('click',e=>{
 })
 window.ridgeProject=()=>selectedProject
 window.projectView=project
-window.clearProject=()=>{selectedProject='';jump('Projects')}
+window.clearProject=()=>jump('Projects')
 if(isLive){loadPrefs();setInterval(()=>{if(tab==='Home'&&!rearranging&&!document.hidden)loadPrefs()},30000)}
 if(!isLive&&!captured)activate(sample())
 else if(imported)render()

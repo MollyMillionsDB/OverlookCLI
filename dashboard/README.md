@@ -454,21 +454,28 @@ running reads. Native sampling and the offline capture remain unchanged.
 
 ### Editing shared preferences
 
-Save applies to other devices. Refresh holds an unsaved draft, navigation
-offers a choice, and Reload replaces a draft only after confirmation and
-a successful read. On a conflict, copy the edits before reloading. The
+Save applies to other devices in live mode. Settings, Services and shortcut
+ordering show a change count. Expand it to compare the original and pending
+values. Reverting all edits clears the bar. Internal navigation and Refresh
+show this review until you save or discard and repeat the action. On conflict,
+copy edits first, discard the draft, reload saved settings and reapply.
+Use one private local directory for the state file and its stable ridge.lock
+sibling. Keep the lock in place while any writer can use the directory. The
 server retains at most 128 shortcut preferences and 24 KiB of state. New
 unmodified Services cards do not take slots. Absent shortcuts are retained
 until explicitly forgotten in Services. Ordering writes all positions.
 Drag an icon or use the arrow controls or keyboard arrows, then Save.
-Undo reverses a move. Cancel leaves the saved order unchanged.
+Undo reverses a move. Discard abandons the current batch. Escape preserves
+an edited task title until you explicitly discard or confirm. Browser Back
+and Forward revisit views within this page session. History stores an
+opaque session marker and position. Reload does not restore drafts.
 
 ### Review boundaries
 
 Use flat scalar front matter and an unindented closing delimiter. Ambiguous
 metadata can exclude the entire note. Approved excerpts and mutations use
 one section boundary. Use a single exact level-two heading. Indented headings
-and tab-separated headings also end a section. Unsupported comment, fence or
+and tab-separated headings also end a section. Unsupported HTML, Unicode separators, comment, fence or
 underline syntax can suppress an excerpt or prevent a write. Recheck the
 sample before editing after a conflict. An already submitted remote request
 cannot be recalled.

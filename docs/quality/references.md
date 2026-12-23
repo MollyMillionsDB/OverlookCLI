@@ -45,3 +45,11 @@ linked products illustrate specific behaviours. No dependency change is approved
   transfer management in the existing client and knowledge publishing external.
   No framework migration, global drag grid or competing service UI is justified
   by this evidence.
+
+### Pending edits, R9
+
+- [Shopify save bar](https://shopify.dev/docs/api/app-home/latest/apis/user-interface-and-interactions/save-bar-api)
+  informs the contextual save/discard actions. Keep a single visible bar.
+- [VS Code settings](https://code.visualstudio.com/docs/configure/settings)
+  informs marking modified controls. Ridge compares to the last saved value,
+  including folded editors, and exposes the differences before navigation.

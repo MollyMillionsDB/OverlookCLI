@@ -206,3 +206,8 @@ of interrupted reviews. Keep browser navigation under VA. Add R9 (QA-28)
 to Dashboard views after R1 and before VA. Apply the same draft visibility
 criterion to future editors. R2 remains gated by PA. Further delegation
 requires fresh approval.
+
+2026-12-23: Targeted PA retest found further boundary and writer cases.
+See the quality register. PA remains open and R2 waits. R9 has a synthetic
+implementation checkpoint including browser navigation. VA can resume
+after approval for independent review. DA also remains open.
