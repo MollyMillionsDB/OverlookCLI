@@ -973,6 +973,10 @@ const groups={
   Services:{Launcher:services,Transmission:transferPanel},
   Feeds:{TorrentLeech:p=>news(p,true),'Hacker News':p=>news(p,false)},
   Work:{Projects:work,Tasks:taskPanel},Knowledge:{Documents:knowledge}}
+if(standalone){
+  delete groups.Knowledge
+  delete groups.Work.Projects
+}
 const panels=Object.assign({},...Object.values(groups))
 for(const [group,items] of Object.entries(groups)){
   el($('nav'),'h3',group)
@@ -993,6 +997,12 @@ file.onchange=async()=>{
   }catch{ $('#reset').click();$('footer').textContent='Invalid dashboard sample. Use the output of dashboard.sample.' }
 }
 function activate(d){
+    if(standalone){
+      for(const field of ['sources','source_errors','last_read']){
+        for(const key of ['kb','priority','tasks'])if(d[field])delete d[field][key]
+      }
+      for(const key of ['notes','writable','taskName'])delete d[key]
+    }
     imported=d
     docs={...d.sources?.kb?.docs}
     if(typeof d.sources?.tasks==='string')docs['Task list']=d.sources.tasks
@@ -1029,7 +1039,7 @@ function render(){
     if(name==='Launcher'&&data.sources?.proxy?.status==='partial')el(p,'p','Some routes could not be read. See Coverage.','warn note')
     if(imported?.sources?.kb?.origin&&['Projects','Documents','Tasks'].includes(name))
       el(p,'p',imported.sources.kb.origin,'muted')
-    if(imported && !Object.hasOwn(groups.Infrastructure,name)&&!['Preferences','Shortcuts','Latest 24 hours'].includes(name)){
+    if(imported && !(standalone&&name==='Tasks') && !Object.hasOwn(groups.Infrastructure,name)&&!['Preferences','Shortcuts','Latest 24 hours'].includes(name)){
       const key=({Tasks:'tasks',Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
       const src=imported.sources||{}
       if(name==='Tasks'&&src.tasks==null){

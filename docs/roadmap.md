@@ -217,7 +217,7 @@ after approval for independent review. DA also remains open.
 ## Ridge 1.0 plan
 
 2026-12-23 · Planning checkpoint against 72118c8. Scope agreed in principle.
-Wait for owner review of sequencing before implementation. Continue to apply
+Owner authorized isolated implementation on 2026-12-23. Continue to apply
 the autonomous branch rules and obtain separate approval for every new agent.
 
 Ridge is a daily operational dashboard. The standalone release must be
@@ -229,6 +229,17 @@ Never make a new install configure a provider just to dismiss a warning.
 Use the [Ridge decisions](quality/references.md#ridge-10-decisions) and
 [release checks](quality/journeys.md#ridge-10-checks) alongside each task.
 The research has been incorporated for planning. No acceptance status changes.
+
+### Standalone implementation checkpoints
+
+- P3/P4 and early R14. Assembly isolates legacy KB configuration, preferences
+  and handlers. Local lists use independent revisions, stable IDs and atomic
+  replacement. Synthetic Windows checks include conflicting writers and
+  restart with simulated POSIX permissions. PA and actual Linux validation
+  remain open. No external task migration.
+- R11. Compact three-column trial at 960, 1100 and 1280 CSS pixels with
+  the full landscape retained. Mobile order follows reading order. R19 remains
+  open. See [research by task](quality/references.md#ridge-10-decisions).
 
 ### Sequence and acceptance
 

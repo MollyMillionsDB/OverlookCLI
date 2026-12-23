@@ -5,6 +5,7 @@ let tab='Home'
 /*ridge*/
 const pages={Home:[],Work:['Projects','Tasks'],Infrastructure:Object.keys(groups.Infrastructure),
   Knowledge:['Documents'],Services:['Launcher'],Client:['Transmission'],Settings:['Preferences'],Feeds:['Hacker News','TorrentLeech','Latest 24 hours']}
+if(standalone){delete pages.Knowledge;pages.Work=['Tasks']}
 const owner=n=>Object.keys(pages).find(k=>pages[k].includes(n))
 const sample=()=>{
   const d=structuredClone(fixture),now=Math.floor(Date.now()/1000)
@@ -107,7 +108,7 @@ function balance(){
   grid.style.setProperty('--across',Math.ceil(n/rows)||1)
 }
 new ResizeObserver(balance).observe(home)
-panels.Preferences=settings;panels.Launcher=catalog;panels.Transmission=client;panels.Documents=library;panels.Tasks=taskList
+panels.Preferences=settings;panels.Launcher=catalog;panels.Transmission=client;panels.Documents=library;panels.Tasks=standalone?p=>localLists.show(p):taskList
 for(const [key,name] of Object.entries(feeds))panels[key==='tracker'?'TorrentLeech':name]=p=>{
   const rows=stories(key)
   if(rows)renderFeed(p,rows,key!=='news')
@@ -173,7 +174,7 @@ function lookup(){
       const filter=$('#stage input');filter.value=item.name;filter.oninput()
     })
   }
-  if(!results.children.length)el(results,'small','No matching services, notes, containers or units')
+  if(!results.children.length)el(results,'small',standalone?'No matching services, containers or units':'No matching services, notes, containers or units')
 }
 search.oninput=lookup;search.onfocus=lookup
 document.addEventListener('keydown',e=>{
@@ -188,6 +189,7 @@ function card(p,title,target,cls){
   const block=box(p,'block '+cls)
   const heading=el(block,'h2')
   button(heading,title,()=>jump(target))
+  if(standalone)return block
   const arrow=button(heading,'↗',()=>jump(target))
   arrow.ariaLabel='Open '+target
   return block
@@ -322,7 +324,10 @@ function draw(){
         else button(notes,n.name,()=>openNote(n.name),'project')
       }
     }
-    if(!hidden('tasks')&&'tasks' in (data.sources||{}))checklist(workcol)
+    if(!hidden('tasks')){
+      if(standalone)localLists.show(card(workcol,'Tasks','Tasks','checklist'),true)
+      else if('tasks' in (data.sources||{}))checklist(workcol)
+    }
     headlines(feedcol,'news')
     if(!hidden('downloads')&&'rpc' in (data.sources||{}))downloads(ops)
     for(const key of ['tracker','tracker_day'])headlines(ops,key)
@@ -378,6 +383,10 @@ document.addEventListener('click',e=>{
 window.ridgeProject=()=>selectedProject
 window.projectView=project
 window.clearProject=()=>jump('Projects')
+if(standalone){
+  document.body.classList.add('core')
+  localLists.start(isLive,post,render)
+}
 if(isLive){loadPrefs();setInterval(()=>{if(tab==='Home'&&!rearranging&&!document.hidden)loadPrefs()},30000)}
 if(!isLive&&!captured)activate(sample())
 else if(imported)render()

@@ -128,6 +128,8 @@ jobs:
           python -m overlook -Hj | python -m dashboard.sample :memory: demo --same-host | python -c 'import json,sys; d=json.load(sys.stdin); assert d["host"] and d["history"][0]["total"]'
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
+          LAB_BROWSER="$(command -v google-chrome)" node dashboard/standalone.cjs
+          python -c "from dashboard.build import build; from pathlib import Path; Path('Prototype.html').write_text(build(assembly=True, prototype=True))"
           LAB_VISUAL=1 LAB_BROWSER="$(command -v google-chrome)" node dashboard/browser.cjs
           LAB_VISUAL=1 LAB_BROWSER="$(command -v google-chrome)" node dashboard/assembly.cjs
       - uses: actions/upload-artifact@v4

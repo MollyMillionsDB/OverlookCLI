@@ -9,7 +9,7 @@ const {pathToFileURL}=require('node:url')
   p.on('pageerror',e=>errors.push(e.message))
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('external request')})
   p.setDefaultTimeout(2500)
-  await p.goto(pathToFileURL('Overlook-Compare.html').href)
+  await p.goto(pathToFileURL('Prototype.html').href)
   assert.deepEqual(errors,[])
   const hit=name=>p.getByRole('button',{name,exact:true}).click()
   { const name='Ridge'
@@ -122,7 +122,7 @@ const {pathToFileURL}=require('node:url')
   delete sample.sources.tracker
   sample.client='https://transfer.example.invalid/transmission/web/'
   sample.sources.tracker_day=[{title:'City atlas'},{title:'City atlas'},{title:'Ocean map'}]
-  const html=require('node:fs').readFileSync('Overlook-Compare.html','utf8').replace("connect-src 'none'","connect-src 'self'; frame-src https://transfer.example.invalid")
+  const html=require('node:fs').readFileSync('Prototype.html','utf8').replace("connect-src 'none'","connect-src 'self'; frame-src https://transfer.example.invalid")
   const retired='https://retired.example.invalid/'
   let saved={version:'',prefs:{apps:{[retired]:{show:false,name:'Old',icon:'',order:7}}}}
   let conflict=false

@@ -1,5 +1,27 @@
 # Dashboard component review
 
+## Standalone Ridge checkpoint
+
+Open Overlook-Compare.html for the standalone synthetic Home. Edits there
+last until reload. The component lab and the CI-only Prototype.html retain
+historical regression cases. Earlier Knowledge, project pins and Git task
+instructions below do not apply to standalone Ridge. Never grant a writer
+credential for this build.
+
+The assembly server ignores legacy KB settings. Work starts with one local
+list. Choose a list to show it on Home during this session. A checkmark saves
+immediately. Use Edit to change a title, Archive to set an item aside and
+Archived to restore or permanently delete it. If another client saved first,
+copy pending text, cancel the edit, reload tasks and check before retrying.
+Local lists live beside preferences in lists.json (32 lists, 1,000 tasks
+total, 512 KiB). They are shared by clients of the same review server.
+There is no migration or synchronization with external notes.
+
+See the [release decisions](../docs/quality/references.md#ridge-10-decisions)
+and [verification cases](../docs/quality/journeys.md#ridge-10-checks).
+
+## Component lab and historical prototype
+
 The default development lab is a standalone offline HTML file. Download the Overlook-Lab
 artifact from the isolated tests run, unzip it and open Overlook-Lab.html in a
 modern browser. No server, npm runtime, login or CLI installation required.

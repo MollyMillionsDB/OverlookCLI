@@ -97,18 +97,46 @@ class Store:
         if request["version"] != self.read()["version"]:
             raise Conflict()
         state = dict(version=secrets.token_hex(12), prefs=preferences(request["prefs"]))
+        self.write(state, 24576)
+        return state
+
+    def write(self, state, limit):
         raw = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
-        if len(raw) > 24576:
+        if len(raw) > limit:
             raise ValueError()
         temp = tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False)
         try:
             with temp as f:
                 if f.write(raw) != len(raw):
-                    raise OSError("Incomplete preference write")
+                    raise OSError("Incomplete state write")
             os.replace(temp.name, self.path)
         finally:
             Path(temp.name).unlink(missing_ok=True)
-        return state
+
+
+class RidgeStore(Store):
+    """Preserve dormant legacy preferences without exposing them to Ridge."""
+    @staticmethod
+    def public(state):
+        prefs = state["prefs"].copy()
+        prefs.pop("pins", None)
+        if "hidden" in prefs:
+            prefs["hidden"] = [x for x in prefs["hidden"] if x != "projects"]
+        return dict(version=state["version"], prefs=prefs)
+
+    def read(self):
+        return self.public(super().read())
+
+    def _replace(self, request):
+        prefs = preferences(request["prefs"]).copy()
+        if "pins" in prefs or "projects" in prefs.get("hidden", []):
+            raise ValueError()
+        old = super().read()["prefs"]
+        if "pins" in old:
+            prefs["pins"] = old["pins"]
+        if "projects" in old.get("hidden", []):
+            prefs["hidden"] = [*prefs.get("hidden", []), "projects"]
+        return self.public(super()._replace(dict(request, prefs=prefs)))
 
 
 def change(text, heading, req):

@@ -13,7 +13,7 @@ curl -q -fsS --max-time 25 https://raw.githubusercontent.com/cytoscape/cytoscape
 curl -q -fsS --max-time 30 --retry 2 https://raw.githubusercontent.com/cdnjs/cdnjs/master/ajax/libs/Chart.js/4.4.1/chart.umd.js -o chart.umd.js
 config=$(printf '%s' "$2" | base64 -d)
 mapfile -t targets < <(printf '%s' "$4" | base64 -d)
-if [[ -f "$HOME/.ssh/overlook_lab_readonly" ]]; then
+if python3 -I -c 'import json,sys; c=json.load(sys.stdin); sys.exit(0 if c.get("repository") and not c.get("assembly") else 1)' <<< "$config" && [[ -f "$HOME/.ssh/overlook_lab_readonly" ]]; then
     curl -q -fsS --max-time 15 https://api.github.com/meta -o meta.json || echo "GitHub host metadata unavailable"
     python3 -I -c 'import json; print("\n".join("github.com "+k for k in json.load(open("meta.json"))["ssh_keys"] if k.startswith("ssh-ed25519 ")))' > known_hosts || echo "KB unavailable"
 fi

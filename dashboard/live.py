@@ -17,7 +17,8 @@ from overlook.collectors.checks import pressure
 from overlook.core import Failure
 from overlook.routes import inventory
 from .build import build
-from .ridge import Conflict, Library, Store
+from .ridge import Conflict, Library, RidgeStore
+from .lists import Lists
 from .git_source import sync
 from .knowledge import project_tasks
 from .providers import rpc, headlines
@@ -172,9 +173,22 @@ def isolated_read(key, config):
     return json.loads(proc.stdout)
 
 
+def standalone_config(config):
+    keys = {"assembly", "services", "dns_suffix", "route_overrides", "exclude_hosts",
+            "timers", "transfer_client"}
+    for key, (_, _, fields) in READS.items():
+        if key != "kb":
+            keys.update(fields)
+    return {key: config[key] for key in keys if key in config}
+
+
 class State:
     def __init__(self, config, db):
-        self.library = Library(config, Path.cwd()/"mirror")
+        if config.get("assembly"):
+            config = standalone_config(config)
+            self.library = None
+        else:
+            self.library = Library(config, Path.cwd()/"mirror")
         self.config, self.db = config, db
         self.data = {k: [] for k in FIELDS}
         self.data["storage"] = []
@@ -281,7 +295,7 @@ class State:
                     status["status"] = "stale"
         routes = (data["sources"].get("proxy") or {}).get("routes", [])
         priority = self.config.get("project_priority", [])
-        if isinstance(priority, list):
+        if self.library and isinstance(priority, list):
             data["sources"]["priority"] = list(dict.fromkeys(
                 s for s in priority[:50] if isinstance(s, str) and re.fullmatch(r"\d{2}\.\d{2}", s)))[:30]
         data["sources"]["services"] = launcher(self.config, routes, data["docker"])
@@ -290,7 +304,7 @@ class State:
         return json.dumps(data, allow_nan=False).encode()
 
 
-def handler(token, page, cache, store=None, library=None):
+def handler(token, page, cache, store=None, lists=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -310,8 +324,8 @@ def handler(token, page, cache, store=None, library=None):
                 prefix = "/"+token+"/"
                 if store and self.path == prefix+"preferences":
                     result = store.save(req) if req else store.read()
-                elif library and self.path in (prefix+"note", prefix+"task"):
-                    result = library.access(req, self.path == prefix+"task")
+                elif lists and self.path == prefix+"lists":
+                    result = lists.change(req) if req != {} else lists.read()
                 else:
                     return self.send_error(404)
             except Conflict:
@@ -383,15 +397,22 @@ def main():
         if (extra.is_symlink() or not extra.is_file() or info.st_uid != os.getuid()
                 or info.st_mode & 0o077 or info.st_size > 65536):
             raise ValueError()
-        config.update(json.loads(extra.read_text()))
+        settings = json.loads(extra.read_text())
+        if config.get("assembly"):
+            settings.pop("assembly", None)
+        config.update(settings)
+    if config.get("assembly"):
+        config = standalone_config(config)
     cache, events = [None], queue.Queue(maxsize=32)
     html = build(assembly=config.get("assembly") is True).replace("connect-src 'none'", "connect-src 'self'").encode()
     if config.get("assembly") and client_origin(config):
         html = html.replace(b"base-uri 'none'", b"frame-src "+client_origin(config).encode()+b"; base-uri 'none'", 1)
     state = State(config, sqlite3.connect("history.sqlite"))
-    store = Store(Path.home()/".local/state/overlook") if config.get("assembly") else None
+    root = Path.home()/".local/state/overlook"
+    store = RidgeStore(root) if config.get("assembly") else None
+    lists = Lists(root) if store else None
     with ThreadPoolExecutor(max_workers=len(READS)) as pool, Server(
-            ("127.0.0.1", 8765), handler(token, html, cache, store, state.library if store else None)) as server:
+            ("127.0.0.1", 8765), handler(token, html, cache, store, lists)) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Thread(target=pump, args=(events,), daemon=True).start()
         ready = False
@@ -406,9 +427,6 @@ def main():
                 state.ingest(*item)
             changed = False
             if state.inventory_attempted:
-                pending = state.library.pending
-                if pending and "kb" not in state.running and state.due.get("task_sync") != pending:
-                    state.due.update(kb=0, task_sync=pending)
                 changed = state.refresh(pool)
             if item or changed:
                 cache[0] = state.export(int(time.time()))

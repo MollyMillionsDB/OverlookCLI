@@ -8,6 +8,7 @@ function message(t){notice.textContent=t}
 async function post(kind,value){
   const res=await fetch(kind,{method:'POST',headers:{'Content-Type':'application/json','X-Ridge':'1'},
     body:JSON.stringify(value),signal:AbortSignal.timeout(12000)})
+  if(res.status===409&&kind==='lists')throw Error('Tasks changed elsewhere. Reload the list and review your edit.')
   if(res.status===409&&kind!=='preferences')throw Error('The knowledge base changed. Refresh and check the latest document before retrying.')
   if(!res.ok)throw Error(res.status===409?'Changed elsewhere. Copy your edits, discard changes, then reload saved settings and reapply them.':
     'Request failed. Check source, permissions and input. Verify changes before retrying.')
@@ -45,8 +46,9 @@ function draftChanges(before,after,services){
   return changes
 }
 let taskEditor=null
-window.ridgeDirty=()=>saving||dirty()||!!taskEditor?.changed()
+window.ridgeDirty=()=>(standalone&&localLists.pending())||saving||dirty()||!!taskEditor?.changed()
 function leaveDraft(){
+  if(standalone&&localLists.pending()){message('Finish the task edit or cancel it first.');return false}
   if(taskEditor){
     if(taskEditor.changed()){taskEditor.warn();return false}
     taskEditor.close()
@@ -205,7 +207,7 @@ function settings(p){
     })
   }
   if('kb' in sources)toggle(top,'projects','Show active projects in In progress')
-  if('tasks' in sources)toggle(top,'tasks','Show the shared task list')
+  if(standalone||'tasks' in sources)toggle(top,'tasks',standalone?'Show local tasks on Home':'Show the shared task list')
   if('rpc' in sources)toggle(top,'downloads','Show transfer progress and speeds')
   const available=Object.keys(feeds).filter(k=>k in sources)
   if(available.length){

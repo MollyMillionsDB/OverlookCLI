@@ -81,7 +81,7 @@ def fixture():
     return last
 
 
-def build(review=None, *, assembly=False):
+def build(review=None, *, assembly=False, prototype=False):
     css = asset("bootstrap.min.css", "3c8f27e6009ccfd710a905e6dcf12d0ee3c6f2ac7da05b0572d3e0d12e736fc8")
     cy = asset("cytoscape.min.js", "14f26e42750a194e5f827e9498c628efc7d411e2a1274126b9ee4e6daffa7694")
     def read(name):
@@ -89,11 +89,19 @@ def build(review=None, *, assembly=False):
     html = read("lab.html").replace("/*style*/", css.split("/*# sourceMappingURL")[0]+read("lab.css"))
     chart = asset("chart.umd.js", "74401d738dd3e03ee5dfb3b6841210fe2c4ead8a960c4011ca4ba0b78a9fd8f3")
     code = chart.split("//# sourceMappingURL")[0] + "\n;" + cy + "\nconst fixture=" + json.dumps(fixture()).replace("<", "\\u003c") + ";\n"
+    core = assembly and not prototype
+    if core and review is not None:
+        raise ValueError("Private snapshots belong in the isolated component lab")
+    code += "const standalone=" + json.dumps(core) + ";\n"
     code += "const captured=" + json.dumps(review, allow_nan=False).replace("<", "\\u003c") + ";\n"
     code += read("sources.js")+read("components.js")+read("lab.js")
     if assembly:
         html = html.replace("</style>", read("assembly.css")+"</style>", 1)
         html = html.replace("<body>", '<body class="assembly">'+read("assembly.html"), 1)
+        if core:
+            html = html.replace("Search services & KB", "Search").replace(
+                "Search services and knowledge", "Search services and infrastructure")
+            code += "\n;" + read("lists.js") + "\n"
         html = html.replace("Overlook · Component lab", "Overlook · Home")
         code += "\n;" + read("assembly.js").replace("/*ridge*/", read("ridge.js"))
     return html.replace("/*code*/", code)

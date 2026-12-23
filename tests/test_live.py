@@ -119,7 +119,7 @@ class Live(unittest.TestCase):
                 return Future()
 
         pool, calls = Controlled(), []
-        state = State(dict(repository="test/docs", rpc="private", auth="SECRET", assembly=True), None)
+        state = State(dict(repository="test/docs", rpc="private", auth="SECRET", assembly=False), None)
         state.data.update(at=100, history=[{"at": 100}])
         with patch("dashboard.live.time.monotonic") as clock:
             clock.return_value = 100
