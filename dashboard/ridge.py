@@ -81,6 +81,19 @@ class Store:
         return dict(version=state["version"], prefs=preferences(state.get("prefs")))
 
     def save(self, request):
+        # Lock a stable sibling. The settings file itself is atomically replaced.
+        with self.path.with_suffix(".lock").open("a+b") as lock:
+            if os.name == "posix":
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            elif os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                raise OSError("Unsupported settings lock")
+            return self._replace(request)
+
+    def _replace(self, request):
         if request["version"] != self.read()["version"]:
             raise Conflict()
         state = dict(version=secrets.token_hex(12), prefs=preferences(request["prefs"]))

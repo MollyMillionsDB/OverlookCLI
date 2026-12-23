@@ -22,8 +22,14 @@ def read_note(root, relative, limit):
 def split_note(text):
     """Only accept uncomplicated top-level scalars, fail closed on ambiguity."""
     text = text.removeprefix("\ufeff")
+    # Python splitlines also recognizes Unicode separators that Markdown
+    # treats as ordinary text. Never create a heading from one of those.
+    if re.search(r"[\x0b\x0c\x1c-\x1e\x85\u2028\u2029\ufeff]", text):
+        raise ValueError()
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
+        if text.lstrip().startswith("---"):
+            raise ValueError()
         return {}, text
     fields = {}
     for i, line in enumerate(lines[1:], 2):
@@ -61,7 +67,7 @@ def section_bounds(lines, heading):
         if i > start and re.match(r"^\s*#{1,2}(?:\s|$)", line):
             end = i
             break
-        if ("<!--" in line or "-->" in line or re.match(r"^\s*(?:\x60{3}|~{3})", line)
+        if (re.match(r"^\s*<(?:[a-zA-Z/!?])", line) or "<!--" in line or "-->" in line or re.match(r"^\s*(?:\x60{3}|~{3})", line)
                 or i > start and re.fullmatch(r"\s*(?:=+|-+)\s*", line)):
             return None
     return start, end

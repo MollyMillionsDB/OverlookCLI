@@ -87,6 +87,18 @@ class RidgeTests(unittest.TestCase):
                 self.assertEqual(project_tasks(docs[NAME]), "- [ ] First")
                 self.assertEqual(change(text, "Checklist", dict(op="toggle", index=0)),
                                  text.replace("[ ] First", "[x] First"))
+        for prefix in ("--- # metadata\nvisibility: private\n---\n", "\n---\nvisibility: private\n---\n",
+                       "<pre>\n", "Sentence\u2028", "<div>\n", "text\x85"):
+            text = prefix+first
+            catalog = {}
+            view = knowledge(Path.cwd(), ["40-49"], {"42.12": "Checklist"}, read, catalog)
+            self.assertNotIn(NAME, view["docs"])
+            if "private" in prefix:
+                self.assertEqual((view["items"], catalog), ([], {}))
+                with self.assertRaises(ValueError):
+                    split_note(text)
+            with self.assertRaises(ValueError):
+                change(text, "Checklist", dict(op="toggle", index=0))
         for scalar in ("|", ">-", "|2", "normal"):
             text = "---\nsummary: "+scalar+"\n  ---\nvisibility: private\n---\n"+first
             catalog = {}
@@ -130,6 +142,22 @@ class RidgeTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         store.read()
 
+    def test_parallel_saves(self):
+        from concurrent.futures import ThreadPoolExecutor
+        gate = threading.Barrier(2)
+        with tempfile.TemporaryDirectory() as tmp, patch(
+                "dashboard.ridge.private", side_effect=lambda p, n: p.read_text(encoding="utf-8")):
+            def save(light):
+                store = Store(Path(tmp))
+                gate.wait(timeout=5)
+                try:
+                    return store.save(dict(version="", prefs=dict(light=light)))
+                except Conflict:
+                    return None
+            with ThreadPoolExecutor(2) as pool:
+                results = list(pool.map(save, ["Night", "Dawn"]))
+            self.assertEqual([x for x in results if x], [Store(Path(tmp)).read()])
+
     def test_save_interruptions(self):
         factory = tempfile.NamedTemporaryFile
         for failure in ("write", "short", "close", "replace"):
@@ -163,7 +191,7 @@ class RidgeTests(unittest.TestCase):
                         store.save(dict(old, prefs={"light": "Day"}))
                     self.assertEqual(replace.call_count, int(failure == "replace"))
                 self.assertEqual(store.path.read_bytes(), original)
-                self.assertEqual(list(Path(root).iterdir()), [store.path])
+                self.assertCountEqual(Path(root).iterdir(), [store.path, store.path.with_suffix(".lock")])
 
     def test_scope_and_conflict(self):
         rev = "a"*40

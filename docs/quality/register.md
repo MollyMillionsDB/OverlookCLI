@@ -176,3 +176,16 @@ acceptance remains open. No live documents, writes or native comparisons.
 | QA-26 | R3/D1, synthetic retest | A named proxy group could inherit container health. A same-name unit could mask a container failure. Test separate files, both alerts and nested projection clipping. Includes remain outside inventory scope. |
 | QA-27 | VA, partial | On a narrow viewport confirmations appeared offscreen. Tested contextual saves, shortcut focus, named task actions and focus after removal. Browser Back can still exit the single-page preview. Review cross-view navigation before VA. |
 | QA-28 | Dashboard views R9, open | Owner observation, separate from independent findings. Any interaction that guards unsaved work should identify changed items and consequences before navigation, including collapsed editors. Review change, revert, discard, conflict and recovery across views. Include future guarded editors. |
+
+### Targeted integrity follow-up, 2026-12-23
+
+PA remains open. Independent synthetic retest of 28b581d found commented
+or displaced front matter leaked private notes, and HTML blocks and Unicode
+line separators could create editable headings. Reject ambiguous boundaries
+in the shared parser. Replaying the same probes now excludes both private
+notes and refuses both edits. A normal CRLF note still targets the exact row.
+Interrupted writes recovered, but parallel writers could lose updates.
+Serialize revision check through replacement on a stable sibling ridge.lock
+in the private local directory. Test two stores racing with the same revision.
+Network filesystems and non-cooperating writers are outside this guarantee.
+Recheck independently before PA. No live reads or writes used.
