@@ -87,7 +87,26 @@ Open checks include real Linux ownership and permissions, stale and competing
 clients on the actual server, native inventory parity, touch hardware, saved
 layout recovery after interruption and the owner's daily-use review. The
 custom feed review uses synthetic publishers. Live authentication remains unverified.
-Remote storage measurement and KB integration remain outside this build.
+Live NFS acceptance and KB integration remain outside this build.
+
+## Network storage in standalone Ridge
+
+The same-host Linux review server checks NFS declarations and mounts at
+startup and about every five minutes. It uses the checkout's shares collector
+without changing the installed CLI. Required but missing storage is visible
+in Attention and Monitoring even with no applications. A failing mount unit
+is evidence of a mount failure. A stalled capacity check alone does not
+prove that the server is down. Check Storage for the last observation,
+mount details and gaps in coverage. Compare the exact target and export
+with native evidence before drawing conclusions.
+
+An armed on-demand mount needs no measurement while idle. Manual and
+optional entries remain visible. Only an attached, unambiguous NFS target
+is eligible for an unprivileged capacity check. Individual sizes can overlap.
+Never add them to estimate physical capacity. The displayed available space
+excludes reserved blocks and may differ from total less used. Last successful
+sizes are session-only and marked historical after an unsuccessful read.
+The offline preview contains illustrative values only.
 
 ## Component lab and historical prototype
 
@@ -138,7 +157,7 @@ retains only counters and metrics for up to 24 hours and 1,440 observations
 per configured environment. Assign each host a stable unique environment
 slug, restrict the configured set and serialize sampling per host. Use
 --same-host only on fresh data from this machine. It adds Linux aggregate
-CPU deltas and root capacity. Never probe remote storage for space.
+CPU deltas and root capacity. This historical capture path never samples remote space.
 First samples and detected resets have no CPU rate. Pressure is Linux PSI
 some over 60 seconds. Graphs leave missing values and long gaps open.
 Samples are static. The lab flags future or older than three minutes on
@@ -516,7 +535,7 @@ Optional private server settings for the temporary assembly:
   feed omits matches already in the enabled latest-hundred feed.
 - The CLI may supply healthcheck evidence when no Docker status exists.
   Older collectors still work and leave the reason unspecified.
-  Storage reports root capacity only. Monitoring distinguishes recorded
+  The prototype reports root capacity only. Monitoring distinguishes recorded
   job results from scheduler state. It never fetches raw journal content.
 
 The browser suite uses synthetic state and a simulated client. Validate

@@ -102,8 +102,11 @@ Retain existing failure, privacy and accessibility checks.
   in plain language. Reveal exact targets on demand. In Topology expand a
   shared parent, select one service and recover via Back. Compare direction,
   hidden counts and declared versus observed relationships with the list.
-  Include a cycle, isolated node, missing target and narrow viewport. Keep
-  remote capacity decisions on hold and retain D7 prerequisites.
+  Include a cycle, isolated node, missing target and narrow viewport. For D7,
+  disconnect the application fixtures and compare required, optional, manual,
+  failed and idle NFS states. Deny mount evidence, substitute an export,
+  stall a capacity worker, verify no overlapping retry, then recover.
+  Compare used, available and total bytes separately on an approved live host.
 - **R18, QA-31.** Start with pressure, add CPU, then add a different unit.
   Preserve the first metric and time window. Label each scale, split plots
   when needed and align timestamps. Remove a series and navigate away and

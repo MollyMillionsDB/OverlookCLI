@@ -62,8 +62,71 @@ function model(){
   }
   return d
 }
+const shareStates={
+  missing:'Required network storage is missing',failed:'Mount unit failed',
+  different:'Unexpected filesystem at this path','automount-off':'On-demand mount is not armed',
+  idle:'Ready on demand',manual:'Manual mount · inactive',optional:'Optional mount · not attached',
+  mounted:'Mounted',unknown:'Mount evidence incomplete',changing:'Mount state is changing'
+}
+function shareFresh(d){
+  const age=Date.now()/1000-d.shares?.at
+  return mode!=='Stale'&&(!d.live||age>=0&&age<=660)
+}
+function shareAlerts(d){
+  const s=d.shares,out=[]
+  if(!s)return out
+  const old=!shareFresh(d)
+  for(const r of s.rows){
+    let label=['missing','failed','different','automount-off'].includes(r.state)?shareStates[r.state]:null
+    if(!label&&r.prior)label='Last report · '+shareStates[r.prior]+' · Current state unknown'
+    if(!label&&r.state==='unknown')label='Cannot establish mount state'
+    if(!label&&r.capacity?.status==='timeout')label='Capacity check timed out · Availability unknown'
+    if(!label&&r.capacity?.status==='unavailable')label='Capacity read failed · Availability unknown'
+    if(!label&&r.capacity?.status==='busy')label='Capacity check still blocked · Availability unknown'
+    if(label)out.push(r.target+' · '+(old?'Last report · ':'')+label)
+  }
+  if(old||s.status!=='ok')out.push('Network storage · '+(old?'Sample out of date':'Incomplete discovery · Check Storage'))
+  return out
+}
+function networkStorage(root,compact=false){
+  const s=data.shares
+  if(!s&&!standalone)return
+  const p=groupBox(root,'Network storage',compact?'': 'NFS shares can use the same disk. Space is shown per filesystem and never added together.')
+  if(!s)return el(p,'p','No network storage observation yet.','muted')
+  const fresh=shareFresh(data)
+  const stamp=t=>new Date(t*1000).toLocaleString()
+  el(p,'small',(fresh?'Checked ':'Historical sample · ')+stamp(s.at),fresh?'muted':'warn')
+  if(s.status!=='ok')el(p,'p','Incomplete evidence. Check '+(s.gaps?.join(', ')||'host access')+' before interpreting missing shares.','warn')
+  if(!s.rows.length&&s.status==='ok')el(p,'p','No NFS shares configured or observed.')
+  const seen=new Map()
+  const size=n=>n>=2**40?(n/2**40).toFixed(2)+' TiB':(n/2**30).toFixed(1)+' GiB'
+  for(const r of s.rows){
+    const c=r.capacity
+    const warn=['unknown','failed','different','missing','automount-off'].includes(r.state)
+    line(p,r.target,shareStates[r.state]||'Unknown',warn?'warn':'')
+    if(r.prior)el(p,'small','Last report · '+shareStates[r.prior],'warn')
+    if(c){
+      const key=JSON.stringify([r.device,r.source,r.root])
+      if(seen.has(key))el(p,'small','Shares capacity with '+seen.get(key))
+      else{
+        seen.set(key,r.target)
+        if(c.status!=='ok')el(p,'small',({timeout:'Capacity check timed out',busy:'Capacity worker still busy',limit:'Sample limit reached',unavailable:'Capacity read failed'})[c.status]||'Capacity unknown','warn')
+        if(c.at){
+          const current=fresh&&c.status==='ok'&&(!data.live||c.at<=Date.now()/1000&&Date.now()/1000-c.at<=660)
+          const base=c.used+c.available
+          const summary=size(c.available)+' available · '+size(c.used)+' used of '+size(c.total)
+          el(p,'div',current?summary:'Last measured '+stamp(c.at)+' · '+summary,current?'':'warn')
+          if(current&&base)meter(p,100*c.used/base)
+        }else el(p,'small','Available space unknown')
+      }
+    }
+    if(!compact)detail(p,'Mount details · '+r.target,{Expectation:r.policy,Export:r.source||'Not confirmed',Device:r.device||'Unknown',
+      Access:r.readonly==null?'Unknown':r.readonly?'Read only':'Read and write'})
+  }
+  if(compact&&window.ridgeJump)button(p,'Inspect storage',()=>window.ridgeJump('Storage'))
+}
 function alerts(d){
-  const list=[]
+  const list=shareAlerts(d)
   for(const [k,v] of Object.entries(d.sources||{}))if(v===null&&!(k==='tasks'&&d.sources.kb===null))list.push('Source · '+k+' · '+(d.source_errors?.[k]||'source unavailable'))
   if(d.sources?.kb?.skipped)list.push('KB · '+d.sources.kb.skipped+' skipped')
   if(d.sources?.proxy?.status==='partial')list.push('Source · proxy coverage partial')
@@ -108,7 +171,8 @@ function serviceEvidence(d){
       if(['healthy','unhealthy','starting'].includes(result))item.health.add(result)
     if(row.healthcheck)item.check=row.healthcheck
     if(row.state||row.substate)item.status.add(row.state||row.substate)
-    if(row.assessment==='failed'||row.assessment==='dead'||row.assessment==='restarting')item.failure=row.assessment
+    if(['failed','dead','restarting','not_running','paused','removing'].includes(row.assessment))item.failure=row.assessment
+    if(kind==='container'&&['exited','dead','restarting','paused','removing','created'].includes(row.state))item.failure=row.state
   }
   const targets=new Map()
   for(const [, ,url,backend,,,basis] of d.sources?.services||[]){
@@ -128,7 +192,7 @@ function serviceEvidence(d){
   const fresh=mode!=='Stale'&&current(d.coverage.checks)&&
     (!d.docker.length||(!d.live&&!d.coverage.docker)||current(d.coverage.docker))
   for(const r of rows){
-    r.result=r.health.size>1?'Conflicting results':r.health.size?[...r.health][0]:
+    r.result=r.health.size>1||r.failure&&r.health.has('healthy')?'Conflicting results':r.health.size?[...r.health][0]:
       r.kind==='unit'?'Runtime evidence only':({absent:'No check configured',disabled:'Check disabled',configured:'Awaiting result'})[r.check]||'No check result'
     r.checked=fresh&&!r.failure&&r.health.size===1&&['healthy','unhealthy'].includes(r.result)
   }
@@ -138,6 +202,14 @@ function serviceSummary(p,scope){
   const {rows,unlinked,checked,fresh}=scope
   const group=groupBox(p,'Service coverage','Each observed container or host service counts once. Multiple addresses do not add services. A running process does not confirm that an app responds.')
   line(group,'Services with a usable health result',!rows.length?'No runtime inventory':fresh?checked.length+' of '+rows.length:'Unknown')
+  for(const [key,name] of [['checks','Service checks'],['docker','Container inventory']]){
+    const src=data.coverage[key]
+    if(!src)continue
+    const age=Number.isFinite(src.at)?' · '+new Date(src.at*1000).toLocaleString():''
+    line(group,name,src.status+age)
+  }
+  if(rows.some(r=>r.result==='Conflicting results'))el(group,'p','Conflicting evidence · Compare the runtime and check results before relying on them.','warn')
+  if(rows.some(r=>!r.checked))el(group,'small','A missing check is a coverage gap. Inspect the service configuration or its own monitoring for application health.')
   if(!fresh)el(group,'p','Check or container data is incomplete or outside its time window. Results below are recorded observations.','warn')
   if(unlinked.size)line(group,'Addresses without one confirmed backend',String(unlinked.size))
   for(const [name,items] of [['Health checks',checked],['Other evidence',rows.filter(r=>!r.checked)]]){
@@ -145,7 +217,7 @@ function serviceSummary(p,scope){
     const list=section(group,name,items.length)
     for(const r of items)detail(list,r.name+' · '+(r.failure||r.result),{
       Source:r.kind==='unit'?'Host service':'Container',Runtime:[...r.status].join(', ')||'Unknown',
-      'Health evidence':r.result,Addresses:[...r.routes].join(', ')||'No confirmed link',
+      'Health evidence':r.result,'Reported results':[...r.health].join(', ')||'None',Addresses:[...r.routes].join(', ')||'No confirmed link',
       'Web availability':'Not tested'})
   }
 }
@@ -181,6 +253,7 @@ function displayIssues(p,issues){
     el(card,'strong',failure?'Problem · '+parts[0]:parts[0]==='Source'?'Source · '+parts[1]:'Review · '+parts[0])
     const job=data.jobs?.find(j=>j.failed_jobs?.includes(parts[0]))
     const result=job?.results?.[parts[0]]||data.checks.find(c=>c.kind==='unit'&&c.name===parts[0])?.last_result
+    if(window.ridgeJump&&parts[0].startsWith('/'))button(card,'Inspect storage',()=>window.ridgeJump('Storage'))
     if(result==='exit-code'){
       el(card,'div','Last execution failed'+(job?.schedule==='waiting'?' · Timer still armed':''))
       const evidence=el(card,'details')
@@ -202,7 +275,8 @@ function host(p){
   if(!h)return el(p,'p','Host unavailable')
   stat(g,'Logical CPUs',h.cpus);stat(g,'Uptime',(h.uptime_s/86400).toFixed(1)+' days')
   stat(g,'Available memory',(h.available_kib/2**20).toFixed(1)+' GiB')
-  stat(g,'Root used',s?.total?Math.round(s.used/2**30)+' / '+Math.round(s.total/2**30)+' GiB':'Unknown',s?.total?100*s.used/s.total:null)
+  stat(g,standalone?'Local disk used':'Root used',s?.total?Math.round(s.used/2**30)+' / '+Math.round(s.total/2**30)+' GiB':'Unknown',s?.total?100*s.used/s.total:null)
+  if(standalone)networkStorage(p,true)
   line(p,h.os,h.kernel+' · '+h.arch)
   for(const r of data.checks.filter(r=>r.kind==='pressure'&&r.sample==='some'))
     line(p,r.name.toUpperCase()+' pressure · 60s',pct(r.avg60))
@@ -364,12 +438,13 @@ function healthText(c){
   return ({absent:'No Docker check configured',disabled:'Docker check disabled',configured:'Check configured · no result yet'})[c.healthcheck]||'Running · no health result supplied by Docker'
 }
 function mounts(root){
-  let p=groupBox(root,'Filesystem capacity','Local root filesystem (/) only. Remote and virtual usage is unknown. Shared views cannot be added together.')
+  let p=groupBox(root,'Filesystem capacity','Local root filesystem (/). Application paths and virtual views do not add capacity.')
   const h=data.history.at(-1),grid=box(p,'grid')
   const gib=n=>n==null?'Unknown':(n/2**30).toFixed(1)+' GiB'
   stat(grid,'Local disk used',gib(h?.used),h?.total?100*h.used/h.total:null)
   stat(grid,'Local disk available',gib(h?.free))
   stat(grid,'Local disk capacity',gib(h?.total))
+  networkStorage(root)
   p=groupBox(root,'Physical storage','Disk and partition sizes include overlapping space.')
   const disks=section(p,'Block devices',data.devices?.length||0,true)
   for(const disk of data.devices||[])line(disks,disk.name+' · '+disk.type,gib(disk.bytes))
@@ -488,7 +563,7 @@ function monitoring(root){
 
 }
 function coverage(p){
-  if(standalone)serviceSummary(p,serviceEvidence(data))
+  if(standalone){serviceSummary(p,serviceEvidence(data));networkStorage(p,true)}
   const all=containersOf(data),links=imported?data.sources?.services||[]:config
   const proxy=data.sources?.proxy
   if(proxy){

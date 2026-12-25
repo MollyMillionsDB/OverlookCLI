@@ -356,3 +356,11 @@ Owner approved the functional pass. P3 P4 R10 R11 R12 R14 R15 R18 D5 have baseli
 ## Batch 2 of 4 · 2026-12-25
 
 PA passed the scoped standalone review. R2, F1 and IA completed the synthetic integration pass. See the quality register and dashboard README. Do not equate this with operational sign-off. The next decision is D7 with the owner, followed by remaining infrastructure evidence and DA. Retain the saved experience route for after functional closeout. No release, host change, KB integration or additional reviewer authorized by this checkpoint.
+
+## Batch 3 of 4 · native storage decision
+
+D7 approved for isolated capacity reads of attached NFS. Expected storage
+is reconciled independently of app links. D6, D7, R16 and R17 have functional
+implementation and synthetic evidence. DA remains open for independent and
+native reconciliation before closeout. No installation or live changes.
+See the quality register. Retain the saved visual route and deferred scope.

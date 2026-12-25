@@ -20,6 +20,7 @@ from .build import build
 from .ridge import Conflict, Library, RidgeStore
 from .lists import Lists
 from .feeds import Subscriptions
+from .capacity import Sampler
 from .git_source import sync
 from .knowledge import project_tasks
 from .providers import rpc, headlines
@@ -203,6 +204,9 @@ class State:
 
     def ingest(self, name, report):
         data = self.data
+        if name == "shares":
+            data["shares"] = report
+            return
         _, keys = GROUPS[name]
         if name == "inventory":
             self.inventory_attempted = True
@@ -416,6 +420,8 @@ def main():
     lists = Lists(root) if store else None
     subscriptions = Subscriptions(root) if store else None
     if subscriptions:
+        threading.Thread(target=Sampler(root).run, args=(events,), daemon=True).start()
+
         def poll():
             while True:
                 try:

@@ -55,7 +55,11 @@ the checkout. Repeat -p to combine profiles. Selectors form one union per
 kind across the whole request. Any explicit container scope narrows all
 container-aware collectors. --path is an exact host mount target. Use
 --container with -m for actual container mount views. Bare -m only reads
-host mountinfo. Bare -s summarizes loaded services and timers. Use --unit
+host mountinfo. Use `python3 -m overlook --shares -j` to reconcile NFS
+expectations from fstab and systemd with the current kernel mount table.
+An optional --path limits reported targets. This check never accesses mount
+paths and requires no Docker inventory. The standalone Ridge server separately
+samples capacity for attached NFS shares. Bare -s summarizes loaded services and timers. Use --unit
 for detailed properties. No profile commands, includes or substitutions.
 
 ## Reading a result

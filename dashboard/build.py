@@ -76,7 +76,7 @@ def fixture():
         if not i:
             idle = 0
         idle += int(730+100*math.sin(i/4)+65*math.cos(i)-300*(i in [14, 43]))
-        last = record(db, "atlas", sample, dict(ticks=[1000*i, idle], used=189*2**30, total=512*2**30))
+        last = record(db, "atlas", sample, dict(ticks=[1000*i, idle], used=189*2**30, free=305*2**30, total=512*2**30))
     db.close()
     return last
 

@@ -123,9 +123,41 @@ const {pathToFileURL}=require('node:url')
     return [results,native.rows.map(r=>r.id),native.checked.length,native.fresh]
   })
   assert.deepEqual(observations,[[1,0,0,0],['unit:worker.service'],0,true])
+  const runtimeConflict=await p.evaluate(()=>serviceEvidence({
+    docker:[{name:'worker',state:'exited',health:'healthy'}],checks:[],
+    coverage:{checks:{status:'ok'}},sources:{}}).rows[0])
+  assert.equal(runtimeConflict.checked,false)
+  assert.equal(runtimeConflict.result,'Conflicting results')
   await hit('Storage')
   await p.getByText('Application paths',{exact:true}).waitFor()
   if(process.env.CAPTURE)await p.screenshot({path:'storage.png',fullPage:true})
+  await p.getByText('Ready on demand',{exact:true}).waitFor()
+  assert.match(await p.locator('#stage').innerText(),/1.22 TiB available/)
+  const restore=await p.evaluate(()=>{
+    const saved=structuredClone(imported)
+    imported.shares.rows[0]={target:'/archive',policy:'required',state:'missing'}
+    imported.docker=[];imported.checks=[];imported.jobs=[];imported.monitors=[]
+    imported.sources={};imported.audit=[]
+    return saved
+  })
+  await hit('Monitoring')
+  await p.getByText('Required network storage is missing',{exact:true}).waitFor()
+  await hit('Inspect storage')
+  await p.getByText('Required network storage is missing',{exact:true}).waitFor()
+  await hit('Home')
+  assert.match(await p.locator('#home .review').innerText(),/archive.*missing/)
+  await hit('Infrastructure');await hit('Attention')
+  assert.doesNotMatch(await p.locator('#stage').innerText(),/library/)
+  await p.evaluate(saved=>{
+    imported=saved
+    imported.shares.rows[0].capacity.status='timeout'
+    render()
+  },restore)
+  await p.getByText(/Capacity check timed out/).waitFor()
+  await hit('Storage')
+  await p.getByText(/Last measured/).waitFor()
+  await p.evaluate(saved=>{imported=saved;render()},restore)
+  assert.doesNotMatch(await p.locator('#stage').innerText(),/Last measured|timed out/)
   await hit('Topology')
   const view=p.getByLabel('Topology view',{exact:true})
   await view.selectOption({label:'Container networks'})

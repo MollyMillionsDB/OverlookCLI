@@ -29,7 +29,9 @@ follow-ups and prototype examples do not add release requirements.
   declared and inferred relationships. Respect collection and privacy limits.
 - **Monitoring and storage.** Separate a running process, a health result,
   a timer's state and the last job outcome. Give the scope and age of evidence.
-  Explain unknowns to the extent supported. Distinguish local capacity, remote
+  Explain unknowns to the extent supported. When a native declaration establishes an expectation, reconcile it with
+  observed state independently of downstream consumers. Distinguish intentional
+  inactivity, failed activation and incomplete discovery. Distinguish local capacity, remote
   filesystems and alternative views of the same data. Preserve native monitors,
   scheduling and notifications.
 - **Dashboard.** Keep Ridge legible and usable with real content lengths,

@@ -192,8 +192,8 @@ No driver options, volume contents or backing directories are requested.
 Detached volumes are outside this population. The live lab keeps unfiltered
 host mountinfo separate from profiled namespaces. Device numbers identify
 potential shared backing within a sample only. Layers and bind views must
-not be added together as capacity. Only root usage is sampled. Remote and
-FUSE capacity remain unknown to avoid traversing stalled mounts.
+not be added together as capacity. The original capture samples root usage only.
+Standalone Ridge can also sample attached NFS as described below.
 
 ## Ridge 9M state boundaries
 
@@ -212,9 +212,8 @@ do not configure native monitors or notification delivery.
 Docker inspect projects an optional healthcheck classification (absent,
 disabled or configured) when no health status exists. The template checks
 only for the disable sentinel and never emits command strings. Missing
-classification remains unknown. Remote capacity would require an independent
-bounded measurement source. Direct filesystem queries may trigger autofs
-or wait on a stalled server, so this iteration only reads mount metadata.
+classification remains unknown. Discovery stays metadata-only. The standalone server uses a separate
+unprivileged worker for bounded measurements.
 
 An operator-selected transfer client gets a single HTTPS frame origin
 in the temporary page policy. Explicit navigation loads that application
@@ -234,3 +233,26 @@ separately. Optional reads still run serially and can delay publication.
 ## Custom feed boundary
 
 Only the standalone loopback review accepts private subscriptions through a dedicated same-origin POST route. Store revision-checked configuration separately from preferences. Home stores opaque IDs and presentation options. An isolated worker receives one connection via stdin. Check all IPv4 answers and connect to a checked numeric address with hostname TLS verification. Never follow redirects. Test jobs expose only a single-use ticket, outcome and count. Normal reads project status, titles and safe presentation fields. Keep articles and validators in process memory. Discard in-flight results after replacement. See dashboard/README.md for supported inputs and limits. Discovery CLI code never executes this path.
+
+## NFS expectations and capacity (D7)
+
+The optional shares collector compares local fstab NFS entries, loaded
+mounts and enabled systemd units with host mountinfo. It projects policy,
+target and state, never raw unit configuration or mount options. Exact server
+and export identities are compared lexically. Host aliases can require manual
+reconciliation. Manual and nofail entries do not alone prove failure.
+A missing mandatory mount, a failed unit, a different occupant or an unarmed
+configured automount needs attention. Incomplete reads carry diagnostics.
+Do not infer reachability from attachment or report an idle automount as down.
+
+Ridge runs this check on a background thread. Only already attached,
+unambiguous NFS targets qualify for a capacity subprocess. Match kernel
+mount ID, device, export and root around descriptor-based fstatvfs. Do
+not fall through to local capacity. The worker opens no payload files.
+The four-second timeout bounds the parent's wait, not recovery of a kernel
+task. Four inherited nonblocking file locks per state directory limit stuck
+children across restarts. A slot collision defers that read. At most 16
+distinct identities are attempted per cycle. Alias rows reuse a reading
+for the same device, source and root. Different exports are never summed.
+Discard old measurements on identity loss. No host configuration changes,
+notification delivery or new dependencies on installed software.

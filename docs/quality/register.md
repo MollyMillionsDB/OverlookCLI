@@ -230,3 +230,21 @@ D5 counts observed runtime entities, not deduplicated business applications. R11
 - QA-02 and QA-18: subscription lifecycle and conflicts, private canaries, malformed data, redirect rejection, authentication, rate limiting, stale retention, recovery and independent filters. Headless Edge against simulated loopback responses verified two Home widgets, a remote limit change, cancellation, blocked navigation and removal. Reviewed the form at 375 and 1050 CSS pixels. Connection fields are excluded from panel memory.
 - Independent review found a credential echo before title truncation, missing Home fallback with absent RPC and a synchronous publisher test that could stall requests. Retests confirmed the revised marker handling, the configured link with absent and null RPC, and nonblocking single-use result tickets. A failing connection endpoint left transfers usable. Conservative masking may suppress benign titles. No live credentials or external publisher were used.
 - Local unittest discovery: 115 cases, 11 platform skips. Standalone, prototype assembly and component browser runs passed after preserving the historical prototype wording. Recheck live authentication, framing, publisher behaviour, permissions, persistence and integrated exposure during V2/V3. No production acceptance.
+
+## Batch 3 · D6, D7, R16, R17 and pending DA
+
+The standalone review distinguishes runtime failures from missing health
+checks and treats an exited container with a healthy record as conflicting.
+Expected NFS mounts remain visible without services. Windows synthetic
+fixtures and Edge exercised missing, idle, failed, changed and ambiguous
+mounts, disabled applications, historical capacity and recovery. The CLI
+tests cover denied metadata, escaped names, reserved space, stale identities
+and overlapping views. Linux CI additionally exercises descriptor reads
+against a temporary local directory and lock exclusion with a simulated hang.
+
+DA is not signed off. Independently compare actual native unit states,
+identity sets, mounts, flags, health ages and storage values. Verify that
+service coverage reflects the intended managed scope. Compare previously
+attached targets only. Do not trigger an idle mount or simulate failure on
+a production server. Host-side access and additional reviewers require the
+appropriate owner decision. No live NFS or notification claim.

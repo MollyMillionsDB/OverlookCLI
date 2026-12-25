@@ -28,6 +28,10 @@ const sample=()=>{
     news:['Building a search engine for a personal archive','What happens when a filesystem runs out of space?','A small computer for the workshop','Designing type for maps and wayfinding','The quiet return of the home server','Inside a tiny database engine'].map((title,i)=>({
       title,published:now-3600*(i+1),score:[318,204,182,154,96,44][i],domain:['index','kernel','hardware','type','infra','storage'][i]+'.example.invalid'})),
     tracker:[{title:'The open cinema collection · 4K'},{title:'Field notes from the Arctic · 1080p'},{title:'Independent animation archive'}]}
+  if(standalone)d.shares={status:'ok',at:now,rows:[
+    {target:'/archive',policy:'required',state:'mounted',source:'storage.example:/archive',root:'/',device:'0:51',readonly:false,
+      capacity:{at:now,status:'ok',total:2**41,used:720*2**30,available:1250*2**30}},
+    {target:'/library',policy:'on-demand',state:'idle'}]}
   d.environment='demo'
   return d
 }
