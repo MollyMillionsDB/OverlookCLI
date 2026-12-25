@@ -465,8 +465,12 @@ function status(){
   apply.hidden=!isLive
   if(isLive){const b=$('.tools button.active');apply.disabled=!b||b.disabled;apply.textContent=b?.textContent||'Refresh'}
 }
-apply.onclick=()=>{if(!window.ridgeDirty())$('.tools button.active')?.click()
-  else reviewDraft()}
+apply.onclick=()=>{
+  if(standalone&&localLists.pending()){message('Finish the task edit or cancel it first.');return}
+  if(window.ridgeDirty()){reviewDraft();return}
+  $('.tools button.active')?.click()
+  if(standalone&&isLive)localLists.reload()
+}
 new MutationObserver(status).observe($('header'),{subtree:true,childList:true,characterData:true})
 window.drawAssembly=()=>{
   dirty=()=>false

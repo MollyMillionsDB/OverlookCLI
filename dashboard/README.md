@@ -543,3 +543,7 @@ detection. No route association establishes reachability.
 A missing or delayed host sample leaves independent inventory and sources
 available. History resumes when timestamps advance past the last recorded
 second. A clock rollback may therefore leave a gap.
+
+## Standalone review notes
+
+Use Refresh after a task-list conflict to load the latest shared lists before retrying. Health coverage needs usable inventory and check evidence. A missing result does not establish failure. Network nodes show membership, not routing. Application paths do not measure free space on a remote server.

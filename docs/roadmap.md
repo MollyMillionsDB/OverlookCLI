@@ -348,3 +348,7 @@ Reviewed existing Overlook-Project-Tracker.xlsx, Library version 9, all 35 unfin
 4. Check the baseline against remaining functional criteria and report the remaining issues or holds. Ask owner to load the saved route once this functional round is complete. VA, V1–V3 and SHIP are intentionally reserved for final experience and release, not skipped or brought forward. Pre-route functional tests do not replace them. The 10 post-release rows remain out of scope. No new streams activate yet.
 
 **No code, Gantt status, production or acceptance changes made by this planning review.** Reconcile the tracker at the next implementation checkpoint, including any explicitly agreed reallocations. The owner has authorized planning and triage here, not a new implementation batch or extra agents.
+
+## Batch 1 of 4 · 2026-12-25
+
+Owner approved the functional pass. P3 P4 R10 R11 R12 R14 R15 R18 D5 have baseline implementation evidence. R13 retains interaction and touch review. D6 R16 need host reconciliation. R17 retains the remote capacity decision. See the quality register. PA is next and requires approval for one independent reviewer before RSS. Leave D7, release acceptance, deployment and the saved design route untouched.

@@ -73,6 +73,14 @@ class Standalone(unittest.TestCase):
             db.change(dict(version="", op="create", title="Another"))
         self.assertEqual(db.path.read_bytes(), b"{")
 
+    def test_invalid_list_records(self):
+        from dashboard.lists import validate
+        key = "a"*24
+        for record in [None, dict(id=1, name="Test", items=[]),
+                       dict(id=key, name="Test", items=[None])]:
+            with self.subTest(record=record), self.assertRaises(ValueError):
+                validate(dict(version=key, lists=[record]))
+
     def test_layout_round_trip(self):
         db = RidgeStore(self.root)
         card = dict(id="tasks", kind="tasks", col=1, list="", limit=3)

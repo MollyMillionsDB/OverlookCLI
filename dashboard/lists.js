@@ -107,6 +107,7 @@ const localLists=(()=>{
       button(form,'Cancel',()=>{draft=null;repaint()}).type='button'
       return
     }
+    if(loading)root.inert=true
     if(compact&&error)button(root,'Reload tasks',reload)
     button(root,'＋ Add task',()=>edit('add'),'addTask')
     function display(p,t){
@@ -142,5 +143,5 @@ const localLists=(()=>{
       for(const t of rows)display(groupBox,t)
     }
   }
-  return {start,show,groups:()=>state?.lists||[],pending:()=>busy||!!draft}
+  return {start,show,reload,groups:()=>state?.lists||[],pending:()=>busy||!!draft}
 })()

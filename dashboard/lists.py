@@ -14,6 +14,7 @@ def title(value, limit):
 
 def validate(state):
     if (not isinstance(state, dict) or set(state) != {"version", "lists"}
+            or not isinstance(state["version"], str)
             or not re.fullmatch("[0-9a-f]{24}", state["version"])
             or not isinstance(state["lists"], list) or not 1 <= len(state["lists"]) <= 32):
         raise ValueError()
@@ -21,12 +22,12 @@ def validate(state):
     count = 0
 
     def unique(key):
-        if not re.fullmatch("[0-9a-f]{24}", key) or key in ids:
+        if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{24}", key) or key in ids:
             raise ValueError()
         ids.add(key)
 
     for group in state["lists"]:
-        if set(group) != {"id", "name", "items"} or not isinstance(group["items"], list):
+        if not isinstance(group, dict) or set(group) != {"id", "name", "items"} or not isinstance(group["items"], list):
             raise ValueError()
         unique(group["id"])
         title(group["name"], 64)
@@ -34,7 +35,7 @@ def validate(state):
         if count > 1000:
             raise ValueError()
         for row in group["items"]:
-            if (set(row) != {"id", "title", "done", "archived"}
+            if (not isinstance(row, dict) or set(row) != {"id", "title", "done", "archived"}
                     or type(row["done"]) is not bool or type(row["archived"]) is not bool):
                 raise ValueError()
             unique(row["id"])

@@ -217,3 +217,9 @@ features cannot disclose data or issue requests. QA-24 concurrent preference
 writes remain in PA. No waiver of independent review. The previous R9
 confirmation flow is superseded as a design target by R10. Existing evidence
 describes the prototype, not completion of the revised behaviour.
+
+## 2026-12-25 · Batch 1 functional evidence
+
+Windows synthetic review on assembly/ridge-autonomous. Python unittest discovery ran 108 tests with 11 skips. Edge standalone.cjs, browser.cjs and assembly.cjs passed. Reviewed Home at 960px, multi-metric history, storage and network topology. Reproduced and corrected malformed list validation errors, missing list refresh after a competing write and misleading health coverage with stale, partial or future Docker evidence. Added regression checks including list lifecycle and native-only data. Separated network shapes from members after visual inspection.
+
+D5 counts observed runtime entities, not deduplicated business applications. R11/R12 baseline checks do not certify the next design. Touch, real native parity and remote capacity remain open. Simulated responses and Windows checks cannot establish Linux permissions, deployed persistence or live coverage. PA requires independent checks of disabled-source isolation, restart and competing writes. DA and VA remain open.

@@ -122,8 +122,11 @@ function serviceEvidence(d){
     else unlinked.add(url)
   }
   const rows=[...found.values()]
-  const fresh=mode!=='Stale'&&d.coverage.checks?.status==='ok'
-    &&(!d.live||Number.isFinite(d.coverage.checks.at)&&Date.now()/1000-d.coverage.checks.at<=d.coverage.checks.ttl)
+  const now=Date.now()/1000
+  const current=source=>source?.status==='ok'&&(!d.live||
+    Number.isFinite(source.at)&&Number.isFinite(source.ttl)&&source.at<=now&&now-source.at<=source.ttl)
+  const fresh=mode!=='Stale'&&current(d.coverage.checks)&&
+    (!d.docker.length||(!d.live&&!d.coverage.docker)||current(d.coverage.docker))
   for(const r of rows){
     r.result=r.health.size>1?'Conflicting results':r.health.size?[...r.health][0]:
       r.kind==='unit'?'Runtime evidence only':({absent:'No check configured',disabled:'Check disabled',configured:'Awaiting result'})[r.check]||'No check result'
@@ -135,7 +138,7 @@ function serviceSummary(p,scope){
   const {rows,unlinked,checked,fresh}=scope
   const group=groupBox(p,'Service coverage','Each observed container or host service counts once. Multiple addresses do not add services. A running process does not confirm that an app responds.')
   line(group,'Services with a usable health result',!rows.length?'No runtime inventory':fresh?checked.length+' of '+rows.length:'Unknown')
-  if(!fresh)el(group,'p','Incomplete or historical check sample. Treat results below as observations only.','warn')
+  if(!fresh)el(group,'p','Check or container data is incomplete or outside its time window. Results below are recorded observations.','warn')
   if(unlinked.size)line(group,'Addresses without one confirmed backend',String(unlinked.size))
   for(const [name,items] of [['Health checks',checked],['Other evidence',rows.filter(r=>!r.checked)]]){
     if(!items.length)continue
@@ -361,12 +364,12 @@ function healthText(c){
   return ({absent:'No Docker check configured',disabled:'Docker check disabled',configured:'Check configured · no result yet'})[c.healthcheck]||'Running · no health result supplied by Docker'
 }
 function mounts(root){
-  let p=groupBox(root,'Filesystem capacity','Local root only. Remote and virtual usage is unknown. Shared views cannot be added together.')
+  let p=groupBox(root,'Filesystem capacity','Local root filesystem (/) only. Remote and virtual usage is unknown. Shared views cannot be added together.')
   const h=data.history.at(-1),grid=box(p,'grid')
   const gib=n=>n==null?'Unknown':(n/2**30).toFixed(1)+' GiB'
-  stat(grid,'Root used',gib(h?.used),h?.total?100*h.used/h.total:null)
-  stat(grid,'Root available',gib(h?.free))
-  stat(grid,'Root capacity',gib(h?.total))
+  stat(grid,'Local disk used',gib(h?.used),h?.total?100*h.used/h.total:null)
+  stat(grid,'Local disk available',gib(h?.free))
+  stat(grid,'Local disk capacity',gib(h?.total))
   p=groupBox(root,'Physical storage','Disk and partition sizes include overlapping space.')
   const disks=section(p,'Block devices',data.devices?.length||0,true)
   for(const disk of data.devices||[])line(disks,disk.name+' · '+disk.type,gib(disk.bytes))
@@ -397,7 +400,7 @@ function mounts(root){
     }
     if(!data.storage.length)line(p,'Host mounts',absence('storage'))
   }
-  p=groupBox(root,'Application storage','Declared bindings and volumes are separate from observed mounts in the selected namespaces.')
+  p=groupBox(root,'Application paths','These paths show where applications access data. They can share storage and do not represent extra capacity.')
   for(const kind of ['volume','bind']){
     const rows=(data.connections||[]).filter(c=>c.kind===kind)
     const group=section(p,kind==='volume'?'Attached Docker volumes':'Declared bind mounts',rows.length)
@@ -405,7 +408,7 @@ function mounts(root){
     for(const r of rows)line(list,r.resource,r.container+' → '+r.destination+' · '+(r.readonly?'ro':'rw'))
     if(!rows.length)el(group,'small','No records in this sample. Check connection coverage and CLI version.')
   }
-  el(p,'div','Profiled mounts and namespaces','over')
+  el(p,'div','Mounts visible to the host and each application','over')
   const groups=new Map()
   for(const m of data.mounts){
     if(!groups.has(m.namespace))groups.set(m.namespace,[])
@@ -414,7 +417,7 @@ function mounts(root){
   for(const [name,rows] of groups){
     const section=el(p,'details')
     section.open=name==='host'||rows.some(m=>m.present===false)
-    el(section,'summary',name+' · '+rows.length+' entries')
+    el(section,'summary',name+' · '+rows.length+(rows.length===1?' entry':' entries'))
     for(const m of rows)if(m.present===false)line(section,m.namespace+' · '+m.target,'Not observed','warn')
   else detail(section,m.target+'  /  '+m.type+'  /  '+(m.readonly?'ro':'rw'),m)
   }
@@ -541,6 +544,13 @@ function topology(p){
   const grouping=select(bar,'Group containers',['Containers','Compose projects'],()=>{branch='';draw()})
   const layer=select(bar,'Topology view',['Selected storage','Network membership','Published ports','All binds','Native units','Proxy routes','Docker volumes'],draw)
   const ridge=document.body.classList.contains('assembly')
+  if(standalone){
+    for(const [index,label] of [[0,'Tracked storage paths'],[1,'Container networks'],[4,'Host services and timers']]){
+      const option=layer.options[index]
+      option.value=option.value
+      option.textContent=label
+    }
+  }
   const bindScope=select(ridge?bar:document.createElement("div"),'Bind detail',['Overview','Services','Exact paths'],()=>{branch='';draw()})
   let branch=''
   const historyBar=box(p,'stack maptrail')
@@ -627,7 +637,7 @@ function topology(p){
   el(help,'summary','How to read this map')
   for(const [title,desc] of [
     ['Boxes','Green shows storage paths, blue shows containers or projects, and purple shows systemd units.'],
-    ['Views','Storage uses the selected paths. All binds includes declared sources outside those paths. Native units shows one hop around the selected unit. Network membership does not prove traffic.'],
+    ['Views','Storage uses the selected paths. All binds includes declared sources outside those paths. Host services and timers show direct systemd dependencies. A shared network does not prove traffic.'],
     ['Direction','Follow arrows downstream to possible consumers. Trace them upstream to find resources a service may depend on.'],
     ['Parallel arrows','Observed means a mount was visible. Declared means a bind was configured. Both may describe the same connection.'],
     ['Dashed arrows','An indirect connection through a shared view is inferred. Actual file use is unknown.'],
@@ -733,9 +743,9 @@ function topology(p){
     grouping.hidden=view===4
     legend.hidden=view!==0
     scope.textContent=[
-      'Profile paths · '+(data.scope?.inventory?.targets?.join(' · ')||'Selected storage only'),
-      'Network membership · no traffic inferred','Containers → published host ports · reachability unknown',
-      'Declared bind sources across containers','Direct references for the chosen unit',
+      'Storage paths included in discovery · '+(data.scope?.inventory?.targets?.join(' · ')||'No path list supplied'),
+      'Ovals are networks. Rectangles are containers or projects. Traffic is unknown.','Containers → published host ports · reachability unknown',
+      'Declared bind sources across containers','Direct systemd references for '+(unit.value||'the selected host service or timer'),
       'Configured upstream → URL · reachability and activation unknown',
       'Attached volumes → containers · detached volumes excluded'
     ][view]
@@ -845,12 +855,13 @@ function topology(p){
         {selector:'node',style:{label:'data(label)',color:color('ink'),'font-size':15,'text-valign':'center',shape:'roundrectangle',width:122,height:46,'background-color':color('container'),'text-wrap':'ellipsis','text-max-width':112}},
         {selector:'node[type="url"]',style:{width:246,'text-max-width':232,'background-color':color('path')}},
         {selector:'node[type="folder"]',style:{width:156,'text-max-width':150,'background-color':color('path')}},
+        {selector:'node[type="network"]',style:{shape:'ellipse',width:155,'background-color':color('path')}},
         {selector:'node[type="path"]',style:{'background-color':color('path')}},
         {selector:'node[type="unit"]',style:{'background-color':color('unit')}},
         {selector:'edge',style:{width:2,'curve-style':'bezier','target-arrow-shape':view===1?'none':'triangle','line-color':'data(color)','target-arrow-color':'data(color)'}},
         {selector:'edge[kind="Inferred"]',style:{'line-style':'dashed'}},
         {selector:'.dim',style:{opacity:.12}},{selector:'node.chosen',style:{'border-color':ridge?'#cf7028':'white','border-width':4}},{selector:'edge.chosen',style:{width:5,'line-color':ridge?'#cf7028':'white','target-arrow-color':ridge?'#cf7028':'white'}}],
-      layout:{name:view===5&&edges.length?'preset':view===0||view===4||grouped?'breadthfirst':'grid',directed:view!==1,padding:28,spacingFactor:1.04}})
+      layout:{name:view===5&&edges.length?'preset':view===0||view===1||view===4||grouped?'breadthfirst':'grid',roots:view===1?'node[type="network"]':undefined,directed:view!==1,padding:28,spacingFactor:1.04}})
     graphs.push(cy)
     const graph=cy
     frame=()=>{
