@@ -293,3 +293,7 @@ boundaries and private note safety, K2 previews reversible migration, K3 evaluat
 two-way task operations and K4 assesses commands, project associations, publishing,
 workflow views and enrichment. No dual authority or silent migration. Require
 independent KB privacy and mutation review before any return to service.
+
+## Parked experience route (2026-12-25)
+
+See [Ridge experience route](ridge-experience-route.md) for the saved candidate product, frontend and two-workstream direction. Complete the remaining functional baseline and review the route with the owner before activating it. This is a planning checkpoint only.
