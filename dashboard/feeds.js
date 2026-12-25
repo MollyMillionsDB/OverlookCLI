@@ -146,7 +146,7 @@ const subscriptions=(()=>{
         const preview=p.parentElement.querySelector('[inert]')
         if(preview){preview.replaceChildren();widget(preview,w)}
       })
-    select(p,'Feed entries',['3','5','8'],v=>{w.limit=Number(v);redraw(w.id)}).value=String(w.limit)
+    select(el(p,'label','Entries shown','field'),'Feed entries',['3','5','8'],v=>{w.limit=Number(v);redraw(w.id)}).value=String(w.limit)
     el(p,'small','Separate keywords with commas. Any inclusion matches, exclusions win.')
   }
   function widget(p,w){

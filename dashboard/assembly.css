@@ -358,7 +358,7 @@
 .core #shell .draftBar{background:#fffef9}
 .core #shell .widgetControls button:disabled{opacity:.5}
 
-.core #shell select,.core #shell .localList input:not([type=checkbox]){background-color:#fafaf4;color:var(--ink);border:1px solid var(--line);border-radius:5px;color-scheme:light}
+.core #shell select,.core #shell .widgetControls input,.core #shell .localList input:not([type=checkbox]){background-color:#fafaf4;color:var(--ink);border:1px solid var(--line);border-radius:5px;color-scheme:light}
 .core.hasDraft #shell>.notice:not(:empty){top:10px;bottom:auto}
 .core #shell .widgetControls button[draggable]{font-weight:600}
 .core #shell .layoutTools select{max-width:100%}
