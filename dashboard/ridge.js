@@ -13,6 +13,8 @@ function message(t){
 async function post(kind,value){
   const res=await fetch(kind,{method:'POST',headers:{'Content-Type':'application/json','X-Ridge':'1'},
     body:JSON.stringify(value),signal:AbortSignal.timeout(12000)})
+  if(res.status===409&&kind==='subscriptions')throw Error('Feeds changed elsewhere. Cancel this edit and reload connections before retrying.')
+  if(res.status===400&&kind==='subscriptions')throw Error('Check the name, public HTTPS address and credentials. Re-enter secrets when changing address or authentication.')
   if(res.status===409&&kind==='lists')throw Error('Tasks changed elsewhere. Reload the list and review your edit.')
   if(res.status===409&&kind!=='preferences')throw Error('The knowledge base changed. Refresh and check the latest document before retrying.')
   if(!res.ok)throw Error(res.status===409?'Changed elsewhere. Copy your edits, discard changes, then reload saved settings and reapply them.':
@@ -368,10 +370,14 @@ function settings(p){
   }
   if('kb' in sources)toggle(top,'projects','Show active projects in In progress')
   if(standalone||'tasks' in sources)toggle(top,'tasks',standalone?'Show local tasks on Home':'Show the shared task list')
-  if('rpc' in sources)toggle(top,'downloads','Show transfer progress and speeds')
+  if('rpc' in sources||isLive&&data.client)toggle(top,'downloads','Show transfer progress and speeds')
+  if(standalone){
+    const connections=groupBox(p,'RSS and Atom','Connect a feed here. In Edit Home, add it as a widget and choose its title, filters and entry count.')
+    button(connections,'Manage feed connections',()=>jump('Feed connections'))
+  }
   const available=Object.keys(feeds).filter(k=>k in sources)
   if(available.length){
-    const block=groupBox(p,'Feeds','These filters affect existing feeds on Home. Connections are configured on the server. Separate keywords with commas. Any inclusion matches, exclusions win.')
+    const block=groupBox(p,'Feeds','These filters affect built-in feeds on Home. Manage additional subscriptions under Feed connections. Separate keywords with commas. Any inclusion matches, exclusions win.')
     for(const k of available){
       const row=el(block,'details')
       row.dataset.draft=k

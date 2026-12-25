@@ -6,6 +6,8 @@ let tab='Home'
 const pages={Home:[],Work:['Projects','Tasks'],Infrastructure:Object.keys(groups.Infrastructure),
   Knowledge:['Documents'],Services:['Launcher'],Client:['Transmission'],Settings:['Preferences'],Feeds:['Hacker News','TorrentLeech','Latest 24 hours']}
 if(standalone){delete pages.Knowledge;pages.Work=['Tasks']}
+/*subscriptions*/
+if(standalone){pages.Settings.push('Feed connections');panels['Feed connections']=subscriptions.panel}
 const owner=n=>Object.keys(pages).find(k=>pages[k].includes(n))
 const sample=()=>{
   const d=structuredClone(fixture),now=Math.floor(Date.now()/1000)
@@ -87,7 +89,7 @@ function go(next,page,detail={},back=false){
   if(!back&&['Projects','Transmission'].includes(page))views.delete(page)
   selectedProject=detail.project||''
   if(detail.note!==undefined)selectedNote=detail.note
-  if(standalone)layoutDraft=null
+  if(standalone){layoutDraft=null;subscriptions.leave()}
   message('')
   rearranging=false;window.ridgeEditing=false
   tab=next;current=page||pages[next][0]||'Overview'
@@ -248,7 +250,7 @@ function banner(heading){
 function downloads(p){
   const b=card(p,'Transmission','Transmission','downloads')
   if(isLive&&data.client)directClient(b)
-  if(!data.sources?.rpc){el(b,'small','Source unavailable');return}
+  if(!data.sources?.rpc){el(b,'small',!standalone?'Source unavailable':'rpc' in (data.sources||{})?'Transfer activity unavailable':'Transfer activity not connected');return}
   let all
   try{all=transfers(data.sources.rpc)}catch{el(b,'small','Invalid transfer sample');return}
   const rate=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB/s':Math.ceil(n/1024)+' KiB/s'
@@ -320,7 +322,8 @@ function homeWidgets(grid){
   const editing=!!next
   const layout=next?.layout||prefs.layout||standardLayout()
   const labels={tasks:'Tasks',news:'Hacker News',downloads:'Transfers',tracker:'Private RSS · Latest 100',tracker_day:'Private RSS · Latest 24 hours'}
-  const available=k=>k==='tasks'||(k==='downloads'?'rpc':k) in (data.sources||{})
+  labels.subscription='Feed'
+  const available=k=>k==='subscription'?subscriptions.all().length>0:k==='tasks'||(k==='downloads'&&isLive&&!!data.client)||(k==='downloads'?'rpc':k) in (data.sources||{})
   const menu=box(grid,'stack layoutTools')
   const board=box(grid,'spread')
   const cols=['workcol','feedcol','ops'].map(c=>box(board,c))
@@ -345,7 +348,8 @@ function homeWidgets(grid){
     button(menu,'Add widget',()=>{
       const kind=type.value
       const w={id:crypto.randomUUID(),kind,col:kind==='tasks'?0:kind==='news'?1:2,list:'',limit:5}
-      if(kind!=='tasks'&&layout.some(x=>x.kind===kind)){
+      if(kind==='subscription')Object.assign(w,{list:subscriptions.all()[0].id,title:'',include:'',exclude:'',col:1})
+      if(!['tasks','subscription'].includes(kind)&&layout.some(x=>x.kind===kind)){
         message('This source already has a widget.');return
       }
       next.hidden=(next.hidden||[]).filter(k=>k!==kind)
@@ -373,7 +377,8 @@ function homeWidgets(grid){
     const items=layout.filter(x=>x.col===col)
     for(const [index,w] of items.entries()){
       const blocked=(next||prefs).hidden?.includes(w.kind)
-      if((!available(w.kind)&&!prefs.layout)||(!editing&&(blocked||!available(w.kind))))continue
+      const present=w.kind==='subscription'||available(w.kind)
+      if((!present&&!prefs.layout)||(!editing&&(blocked||!present)))continue
       const slot=box(container,'widgetSlot')
       slot.dataset.widget=w.id
       if(editing){
@@ -389,6 +394,7 @@ function homeWidgets(grid){
           ['Left',col-1,null,col===0],['Right',col+1,null,col===2],
           ['Up',col,items[index-1],!index],['Down',col,items[index+2],index===items.length-1]
         ])button(controls,label,()=>move(w,c,before)).disabled=disabled
+        if(w.kind==='subscription')subscriptions.controls(controls,w,redraw)
         if(w.kind==='tasks'){
           const pick=el(controls,'select');pick.ariaLabel='Widget list'
           for(const [i,g] of localLists.groups().entries())el(pick,'option',g.name).value=i?g.id:''
@@ -400,11 +406,12 @@ function homeWidgets(grid){
         if(blocked)button(controls,'Show on Home',()=>{next.hidden=next.hidden.filter(x=>x!==w.kind);redraw(w.id)})
         if(!available(w.kind))el(slot,'small','Source unavailable')
       }
-      if(blocked||!available(w.kind))continue
+      if(blocked||!present)continue
       const content=box(slot)
       content.inert=editing
       if(w.kind==='tasks')localLists.show(card(content,'Tasks','Tasks','checklist'),true,w)
       else if(w.kind==='downloads')downloads(content)
+      else if(w.kind==='subscription')subscriptions.widget(content,w)
       else headlines(content,w.kind)
     }
     if(!container.children.length&&!editing)container.remove()
@@ -469,7 +476,7 @@ apply.onclick=()=>{
   if(standalone&&localLists.pending()){message('Finish the task edit or cancel it first.');return}
   if(window.ridgeDirty()){reviewDraft();return}
   $('.tools button.active')?.click()
-  if(standalone&&isLive)localLists.reload()
+  if(standalone&&isLive){localLists.reload();subscriptions.reload()}
 }
 new MutationObserver(status).observe($('header'),{subtree:true,childList:true,characterData:true})
 window.drawAssembly=()=>{
@@ -508,6 +515,7 @@ window.clearProject=()=>jump('Projects')
 if(standalone){
   document.body.classList.add('core')
   localLists.start(isLive,post,render)
+  if(isLive)subscriptions.start()
 }
 if(isLive){loadPrefs();setInterval(()=>{if(tab==='Home'&&!rearranging&&!document.hidden)loadPrefs()},30000)}
 if(!isLive&&!captured)activate(sample())

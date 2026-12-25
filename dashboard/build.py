@@ -103,7 +103,7 @@ def build(review=None, *, assembly=False, prototype=False):
                 "Search services and knowledge", "Search services and infrastructure")
             code += "\n;" + read("lists.js") + "\n"
         html = html.replace("Overlook · Component lab", "Overlook · Home")
-        code += "\n;" + read("assembly.js").replace("/*ridge*/", read("ridge.js"))
+        code += "\n;" + read("assembly.js").replace("/*ridge*/", read("ridge.js")).replace("/*subscriptions*/", read("feeds.js") if core else "")
     return html.replace("/*code*/", code)
 
 

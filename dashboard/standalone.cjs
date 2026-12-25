@@ -152,21 +152,49 @@ const {pathToFileURL}=require('node:url')
   live.on('pageerror',e=>errors.push(e.message))
   const sample=await p.evaluate(()=>structuredClone(imported))
   sample.live=true
+  delete sample.sources.rpc
+  sample.client='https://client.example/transmission/web/'
   sample.generated=Math.floor(Date.now()/1000)
   sample.sources.kb={items:[{name:'FORBIDDEN'}],docs:{FORBIDDEN:'PRIVATE'}}
   sample.sources.tasks='- [ ] FORBIDDEN'
   sample.sources.priority=['12.34']
   const html=require('node:fs').readFileSync('Overlook-Compare.html','utf8').replace("connect-src 'none'","connect-src 'self'")
   const state={version:'v',lists:[{id:'one',name:'Errands',items:[{id:'a',title:'Collect',done:false}]}]}
+  let db={version:'',sources:[]},preferences={version:'',prefs:{}},conflict=false
   await live.route('**/*',r=>{
     const url=r.request().url()
     if(url.endsWith('/'))return r.fulfill({contentType:'text/html',body:html})
-    if(url.endsWith('/preferences'))return r.fulfill({json:{version:'',prefs:{}}})
+    if(url.endsWith('/subscriptions')){
+      const {op,source}=r.request().postDataJSON()
+      if(op==='test')return r.fulfill({json:{ticket:'t',status:'Testing'}})
+      if(op==='result')return r.fulfill({json:{status:'Current',count:3}})
+      if(op==='save'){
+        if(conflict)return r.fulfill({status:409})
+        db={version:'1',sources:[{id:'a'.repeat(24),name:source.name,auth:source.auth,enabled:true,minutes:30,status:'Current',
+          rows:['Ridge garden','Ridge river','Ridge forest','Second forest','Third forest','Fourth forest'].map(title=>({title}))}]}
+      }
+      if(op==='remove')db={version:'2',sources:[]}
+      return r.fulfill({json:db})
+    }
+    if(url.endsWith('/preferences')){
+      const req=r.request().postDataJSON()
+      if(req.prefs)preferences={version:'1',prefs:req.prefs}
+      return r.fulfill({json:preferences})
+    }
     if(url.endsWith('/state'))return r.fulfill({json:sample})
     if(url.endsWith('/lists'))return r.request().postDataJSON().op?r.fulfill({status:409}):r.fulfill({json:state})
     errors.push(url);return r.abort()
   })
+  await live.addInitScript(()=>{
+    const interval=window.setInterval
+    window.setInterval=(fn,ms,...args)=>{
+      if(ms===30000)window.refreshPreferences=fn
+      return interval(fn,ms,...args)
+    }
+  })
   await live.goto('http://127.0.0.1:8765/'+'a'.repeat(32)+'/')
+  await live.locator('#home .downloads a').waitFor()
+  assert.equal(await live.locator('#home .downloads a').getAttribute('href'),sample.client)
   await live.getByLabel('Complete Collect').click()
   await live.getByText(/Tasks changed elsewhere/).waitFor()
   assert.equal(await live.getByLabel('Complete Collect').isChecked(),false)
@@ -176,6 +204,53 @@ const {pathToFileURL}=require('node:url')
   await live.locator('#find input').fill('FORBIDDEN')
   assert.match(await live.locator('#results').innerText(),/No matching/)
   assert.doesNotMatch(await live.locator('body').innerText(),/FORBIDDEN|Priority documents/)
+  const press=name=>live.getByRole('button',{name,exact:true}).click()
+  await live.locator('#find input').fill('')
+  await press('Settings');await press('Feed connections');await press('Add feed')
+  await live.getByLabel('Display name').fill('Wild places')
+  await live.getByLabel('Feed URL').fill('https://reader.example/SECRET')
+  await press('Test connection')
+  await live.getByText(/Connection successful/).waitFor()
+  for(const width of [375,1050]){
+    await live.setViewportSize({width,height:840})
+    assert(await live.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    if(process.env.CAPTURE)await live.screenshot({path:'feed'+width+'.png',fullPage:true})
+  }
+  await press('Home');await press('Keep editing')
+  await press('Save feed');await live.getByText('Wild places',{exact:true}).waitFor()
+  assert.equal(await live.evaluate(()=>views.has('Feed connections')),false)
+  await press('Edit feed')
+  assert.equal(await live.getByLabel('Feed URL').inputValue(),'')
+  await live.getByLabel('Display name').fill('Forest')
+  conflict=true;await press('Save feed')
+  await live.getByText(/Feeds changed elsewhere/).waitFor()
+  assert.equal(await live.getByLabel('Display name').inputValue(),'Forest')
+  conflict=false;await press('Cancel')
+  await press('Home');await press('Edit Home')
+  for(const [title,word] of [['Outdoors','garden,river'],['Hiking','forest']]){
+    await live.getByLabel('Widget type').selectOption({label:'Feed'})
+    await press('Add widget')
+    await live.getByLabel('Widget title').last().fill(title)
+    await live.getByLabel('Include keywords').last().fill(word)
+    await live.getByLabel('Exclude keywords').last().fill('river')
+  }
+  await press('Save changes')
+  await live.getByText('Ridge forest',{exact:true}).waitFor()
+  assert.doesNotMatch(JSON.stringify(preferences),/SECRET/)
+  assert.equal(await live.getByText('Ridge garden',{exact:true}).count(),1)
+  assert.equal(await live.getByText('Ridge river',{exact:true}).count(),0)
+  await live.getByText('Fourth forest',{exact:true}).waitFor()
+  preferences.prefs.layout.find(w=>w.title==='Hiking').limit=3
+  preferences.version='2'
+  await live.evaluate(()=>window.refreshPreferences())
+  await live.getByText('Fourth forest',{exact:true}).waitFor({state:'detached'})
+  assert.equal(await live.getByText('Ridge garden',{exact:true}).count(),1)
+  await press('Hiking');await press('Remove feed')
+  await live.getByText(/Affected Home widgets.*2/).waitFor()
+  await press('Remove connection')
+  await live.getByText(/No custom feeds/).waitFor()
+  await press('Home')
+  assert.equal(await live.getByText(/Source removed/).count(),2)
   assert.deepEqual(errors,[])
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

@@ -1132,7 +1132,7 @@ function render(){
     if(name==='Launcher'&&data.sources?.proxy?.status==='partial')el(p,'p','Some routes could not be read. See Coverage.','warn note')
     if(imported?.sources?.kb?.origin&&['Projects','Documents','Tasks'].includes(name))
       el(p,'p',imported.sources.kb.origin,'muted')
-    if(imported && !(standalone&&name==='Tasks') && !Object.hasOwn(groups.Infrastructure,name)&&!['Preferences','Shortcuts','Latest 24 hours'].includes(name)){
+    if(imported && !(standalone&&name==='Tasks') && !Object.hasOwn(groups.Infrastructure,name)&&!['Preferences','Feed connections','Shortcuts','Latest 24 hours'].includes(name)){
       const key=({Tasks:'tasks',Transmission:'rpc',TorrentLeech:'tracker','Hacker News':'news',Launcher:'services'})[name]||'kb'
       const src=imported.sources||{}
       if(name==='Tasks'&&src.tasks==null){
@@ -1151,7 +1151,7 @@ function render(){
       el(p,'p','Incomplete relationship search · inspect Coverage.','warn note')
     if(mode==='Stale')el(p,'p','Historical sample · current state unknown.','warn note')
     if(mode==='Partial')el(p,'p','Incomplete sample · some evidence unavailable.','warn note')
-    try{panels[name](p);if(imported?.live&&(!window.drawAssembly||!['Documents','Preferences','Launcher','Tasks','Topology','Inventory','Transmission'].includes(name)))restorePanel(p,name)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
+    try{panels[name](p);if(imported?.live&&(!window.drawAssembly||!['Documents','Preferences','Feed connections','Launcher','Tasks','Topology','Inventory','Transmission'].includes(name)))restorePanel(p,name)}catch(e){if(!imported)throw e;el(p,'p','Unsupported or incomplete data','warn')}
   }
 }
 for(const id of ['scenario','size','pair','density'])$('#'+id).onchange=render

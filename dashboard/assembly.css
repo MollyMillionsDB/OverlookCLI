@@ -346,7 +346,13 @@
 .core #shell .layoutTools button,.core #shell .widgetControls button,.core #shell .spread>div>button{color:var(--mint);font-size:14px;padding:4px 6px;min-height:30px}
 .core #shell .widgetControls button,.core #shell .spread>div>button{background:var(--raised);border:1px solid var(--line)}
 .core .widgetControls{margin-bottom:6px;gap:5px}
-.core .widgetControls select{max-width:100%}
+.core .widgetControls select,.core .widgetControls .field{max-width:100%;min-width:0}
+.core .feedForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:14px 0}
+.core .feedForm .field{margin:0;min-width:0}
+.core .feedForm :is(input,select){width:100%;min-width:0}
+.core .subscriptionList small{display:block;margin:6px 0;overflow-wrap:anywhere}
+.core .subscriptionList .stack{margin-top:12px}
+.core .subscriptionList h3{overflow-wrap:anywhere}
 .core .widgetControls [draggable]{cursor:grab;flex-basis:100%}
 .core #shell .draftBar button{padding:7px;border:1px solid var(--mint)}
 .core #shell .draftBar{background:#fffef9}

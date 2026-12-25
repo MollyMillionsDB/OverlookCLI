@@ -230,3 +230,7 @@ and report a change if another selector returns different data for that ID.
 An unavailable inventory does not suppress host history or prevent optional
 reads after the first inventory attempt. Coverage reports usage-only evidence
 separately. Optional reads still run serially and can delay publication.
+
+## Custom feed boundary
+
+Only the standalone loopback review accepts private subscriptions through a dedicated same-origin POST route. Store revision-checked configuration separately from preferences. Home stores opaque IDs and presentation options. An isolated worker receives one connection via stdin. Check all IPv4 answers and connect to a checked numeric address with hostname TLS verification. Never follow redirects. Test jobs expose only a single-use ticket, outcome and count. Normal reads project status, titles and safe presentation fields. Keep articles and validators in process memory. Discard in-flight results after replacement. See dashboard/README.md for supported inputs and limits. Discovery CLI code never executes this path.

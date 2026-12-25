@@ -49,10 +49,17 @@ def preferences(value):
         raise ValueError()
     seen = set()
     for widget in layout:
-        if not isinstance(widget, dict) or set(widget) != {"id", "kind", "col", "list", "limit"}:
+        fields = {"id", "kind", "col", "list", "limit"}
+        if isinstance(widget, dict) and widget.get("kind") == "subscription":
+            fields.update(("title", "include", "exclude"))
+            if (not re.fullmatch("[a-f0-9]{24}", widget.get("list", ""))
+                    or any(not isinstance(widget.get(k), str) or not widget[k].isprintable()
+                           or len(widget[k]) > 100 for k in ("title", "include", "exclude"))):
+                raise ValueError()
+        if not isinstance(widget, dict) or set(widget) != fields:
             raise ValueError()
         if (not re.fullmatch("[a-z0-9_-]{1,48}", widget["id"]) or widget["id"] in seen
-                or widget["kind"] not in ("news", "tracker", "tracker_day", "tasks", "downloads")
+                or widget["kind"] not in ("news", "tracker", "tracker_day", "tasks", "downloads", "subscription")
                 or type(widget["col"]) is not int or not 0 <= widget["col"] <= 2
                 or type(widget["limit"]) is not int or widget["limit"] not in (3, 5, 8)
                 or not re.fullmatch("(?:[0-9a-f]{24})?", widget["list"])):

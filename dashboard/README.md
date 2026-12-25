@@ -22,6 +22,43 @@ There is no migration or synchronization with external notes.
 See the [release decisions](../docs/quality/references.md#ridge-10-decisions)
 and [verification cases](../docs/quality/journeys.md#ridge-10-checks).
 
+## Custom RSS and Atom subscriptions
+
+In the connected standalone review, open Settings → Feed connections → Add
+feed. Give it a shared name and enter a direct HTTPS URL. Test connection
+reads without subscribing. Save feed stores a connection, even if polling
+is off. Then use Home → Edit Home → Feed → Add widget. Choose the source,
+optionally enter a heading and comma-separated include or exclude words,
+and select 3, 5 or 8 entries. Any inclusion matches, exclusion wins.
+Save changes. Repeat to use the same source twice. The offline HTML only
+simulates this with sample data. Do not enter real credentials in a demo.
+
+As in [subscription managers and dashboard editors](../docs/research/ridge-1.0/01-feeds-and-home.md),
+removing a widget leaves the subscription alone. Removing a subscription
+previews affected widgets and deletes its connection. Reassign or remove
+the remaining Home slots in Edit Home. A conflicting save keeps the draft.
+Copy any nonsecret edits, cancel, reload connections and reapply them.
+
+- Choose Private URL for path or query keys, Basic for username/password
+  or Bearer for a token. Only choose Public for unsigned feeds with safe
+  links and no query. Private entries expose titles only. Conservative
+  filtering can omit titles matching path components or secret values.
+  Use trusted publishers. Never put secrets in names, titles or filters.
+- On edit, leave URL and credentials blank to retain them. Supply the URL
+  when switching access modes. Re-enter credentials when replacing an
+  authenticated endpoint. A connection is shared with the review session.
+- The private state directory holds subscriptions.json (owner-only plaintext,
+  16 sources, 128 KiB). Protect the account and backups. Polling starts with
+  the server. Disabling stops scheduling and drops cached rows. A request
+  already in flight may finish but cannot republish into the removed slot.
+- Direct verified HTTPS on public IPv4 port 443 only. No redirects, local
+  servers or compressed responses. UTF-8 RSS 2.0 and Atom, 512 KiB, 8 s
+  worker deadline, at most 100 displayed entries. A failed refresh retains
+  the last good session result with its time. Normal refresh is 30 minutes
+  (minimum 15), with increasing delays on errors. Check the last result
+  and next attempt in Settings. Manual refresh respects rate limits.
+  Built-in sources keep their existing separate configuration.
+
 ## Standalone changelog
 
 2026-12-23 · Development build on assembly/ridge-autonomous. These changes
@@ -32,7 +69,7 @@ are available for owner review. They have not passed production acceptance.
 | First use | [Home Assistant onboarding](../docs/research/ridge-1.0/03-dashboard-conventions.md) influenced keeping optional providers out of the first-run path. No KB navigation, note fetch, pins, task writer or repository polling in standalone assembly. Legacy settings stay dormant. |
 | Task lists | [Local lists and task cards](../docs/research/ridge-1.0/02-tasks-and-service-model.md) inspired one default list, multiple named lists and lightweight checkboxes. Completion, archive and deletion are separate operations. Stable IDs distinguish identical titles. Conflicts preserve the committed revision. |
 | Home | [Glance and Homepage](../docs/research/ridge-1.0/03-dashboard-conventions.md) informed the column proportions. Owner feedback kept the landscape, clock and meters. Tighter spacing, reduced corners, sans-serif headings and fewer decorations make three columns viable at 960 CSS pixels in the fixture. |
-| Layout | [Sections and cards](../docs/research/ridge-1.0/01-feeds-and-home.md) informed in-place placement, preview, reset and cancellation. Move headings by drag or buttons. Task widgets can repeat with different lists and limits. Other widget types currently have one slot per source. Shortcut order still has its own Home action. |
+| Layout | [Sections and cards](../docs/research/ridge-1.0/01-feeds-and-home.md) informed in-place placement, preview, reset and cancellation. Move headings by drag or buttons. Task widgets can repeat with different lists and limits. Custom feed widgets can also repeat. Built-in feeds retain one slot per source. Shortcut order still has its own Home action. |
 | Services and preferences | [Editing precedents](../docs/research/ridge-1.0/05-storage-editing-search.md) informed local Save and Discard, a batch review and resuming a blocked destination. One service opens at a time. Its title and icon preview edits. The title retains a marker on collapse. Ambiguous search requires a selection. |
 | Overview and Coverage | [Monitoring](../docs/research/ridge-1.0/04-monitoring-and-history.md) and [runtime checks](../docs/research/ridge-1.0/05-storage-editing-search.md) informed the distinction between process evidence and app checks. Separate runtime identities survive similar names. Several URLs do not multiply a backend. No URL probes or new adapters. The unit of counting is an observed runtime service, not a deduplicated business application. |
 | History | [Grafana comparisons](../docs/research/ridge-1.0/04-monitoring-and-history.md) informed adding individual metrics, retaining a time window and showing separate usage and pressure scales. Gaps and sample summaries remain visible. |
@@ -49,7 +86,7 @@ legacy assembly suite uses a separate synthetic prototype build.
 Open checks include real Linux ownership and permissions, stale and competing
 clients on the actual server, native inventory parity, touch hardware, saved
 layout recovery after interruption and the owner's daily-use review. The
-generic feed connection editor still requires independent privacy review.
+custom feed review uses synthetic publishers. Live authentication remains unverified.
 Remote storage measurement and KB integration remain outside this build.
 
 ## Component lab and historical prototype

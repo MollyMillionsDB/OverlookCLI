@@ -19,6 +19,7 @@ from overlook.routes import inventory
 from .build import build
 from .ridge import Conflict, Library, RidgeStore
 from .lists import Lists
+from .feeds import Subscriptions
 from .git_source import sync
 from .knowledge import project_tasks
 from .providers import rpc, headlines
@@ -304,7 +305,7 @@ class State:
         return json.dumps(data, allow_nan=False).encode()
 
 
-def handler(token, page, cache, store=None, lists=None):
+def handler(token, page, cache, store=None, lists=None, subscriptions=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -324,6 +325,8 @@ def handler(token, page, cache, store=None, lists=None):
                 prefix = "/"+token+"/"
                 if store and self.path == prefix+"preferences":
                     result = store.save(req) if req else store.read()
+                elif subscriptions and self.path == prefix+"subscriptions":
+                    result = subscriptions.handle(req)
                 elif lists and self.path == prefix+"lists":
                     result = lists.change(req) if req != {} else lists.read()
                 else:
@@ -411,8 +414,18 @@ def main():
     root = Path.home()/".local/state/overlook"
     store = RidgeStore(root) if config.get("assembly") else None
     lists = Lists(root) if store else None
+    subscriptions = Subscriptions(root) if store else None
+    if subscriptions:
+        def poll():
+            while True:
+                try:
+                    subscriptions.tick()
+                except Exception:
+                    pass  # A damaged private store must not stop unrelated observations.
+                time.sleep(15)
+        threading.Thread(target=poll, daemon=True).start()
     with ThreadPoolExecutor(max_workers=len(READS)) as pool, Server(
-            ("127.0.0.1", 8765), handler(token, html, cache, store, lists)) as server:
+            ("127.0.0.1", 8765), handler(token, html, cache, store, lists, subscriptions)) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Thread(target=pump, args=(events,), daemon=True).start()
         ready = False

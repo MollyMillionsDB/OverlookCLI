@@ -352,3 +352,7 @@ Reviewed existing Overlook-Project-Tracker.xlsx, Library version 9, all 35 unfin
 ## Batch 1 of 4 · 2026-12-25
 
 Owner approved the functional pass. P3 P4 R10 R11 R12 R14 R15 R18 D5 have baseline implementation evidence. R13 retains interaction and touch review. D6 R16 need host reconciliation. R17 retains the remote capacity decision. See the quality register. PA is next and requires approval for one independent reviewer before RSS. Leave D7, release acceptance, deployment and the saved design route untouched.
+
+## Batch 2 of 4 · 2026-12-25
+
+PA passed the scoped standalone review. R2, F1 and IA completed the synthetic integration pass. See the quality register and dashboard README. Do not equate this with operational sign-off. The next decision is D7 with the owner, followed by remaining infrastructure evidence and DA. Retain the saved experience route for after functional closeout. No release, host change, KB integration or additional reviewer authorized by this checkpoint.

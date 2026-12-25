@@ -2,6 +2,7 @@
 const views=new Map()
 function rememberPanels(){
   for(const panel of document.querySelectorAll('article[data-panel]')){
+    if(panel.dataset.panel==='Feed connections')continue
     const controls={}
     for(const input of panel.querySelectorAll('select,input:not([type=checkbox])')){
       const key=input.ariaLabel||input.placeholder
