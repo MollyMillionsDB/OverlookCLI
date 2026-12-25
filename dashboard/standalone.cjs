@@ -161,7 +161,7 @@ const {pathToFileURL}=require('node:url')
   const html=require('node:fs').readFileSync('Overlook-Compare.html','utf8').replace("connect-src 'none'","connect-src 'self'")
   const state={version:'v',lists:[{id:'one',name:'Errands',items:[{id:'a',title:'Collect',done:false}]}]}
   let db={version:'',sources:[]},preferences={version:'',prefs:{}},conflict=false
-  await live.route('**/*',r=>{
+  await live.route('**/*',async r=>{
     const url=r.request().url()
     if(url.endsWith('/'))return r.fulfill({contentType:'text/html',body:html})
     if(url.endsWith('/subscriptions')){
@@ -178,7 +178,10 @@ const {pathToFileURL}=require('node:url')
     }
     if(url.endsWith('/preferences')){
       const req=r.request().postDataJSON()
-      if(req.prefs)preferences={version:'1',prefs:req.prefs}
+      if(req.prefs){
+        preferences={version:'1',prefs:req.prefs}
+        await new Promise(resolve=>setTimeout(resolve,250))
+      }
       return r.fulfill({json:preferences})
     }
     if(url.endsWith('/state'))return r.fulfill({json:sample})
@@ -235,6 +238,9 @@ const {pathToFileURL}=require('node:url')
     await live.getByLabel('Exclude keywords').last().fill('river')
   }
   await press('Save changes')
+  await live.getByRole('button',{name:'Edit Home',exact:true}).waitFor()
+  assert.deepEqual(preferences.prefs.layout.filter(w=>w.kind==='subscription').map(w=>[w.title,w.include,w.exclude]),
+    [['Outdoors','garden,river','river'],['Hiking','forest','river']])
   await live.getByText('Ridge forest',{exact:true}).waitFor()
   assert.doesNotMatch(JSON.stringify(preferences),/SECRET/)
   assert.equal(await live.getByText('Ridge garden',{exact:true}).count(),1)

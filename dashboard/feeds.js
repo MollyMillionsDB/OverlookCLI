@@ -141,7 +141,11 @@ const subscriptions=(()=>{
     pick.value=w.list
     pick.onchange=()=>{w.list=pick.value;redraw(w.id)}
     for(const [k,name] of Object.entries({title:'Widget title',include:'Include keywords',exclude:'Exclude keywords'}))
-      textField(p,name,w[k],100,v=>w[k]=v)
+      textField(p,name,w[k],100,v=>{
+        w[k]=v
+        const preview=p.parentElement.querySelector('[inert]')
+        if(preview){preview.replaceChildren();widget(preview,w)}
+      })
     select(p,'Feed entries',['3','5','8'],v=>{w.limit=Number(v);redraw(w.id)}).value=String(w.limit)
     el(p,'small','Separate keywords with commas. Any inclusion matches, exclusions win.')
   }
