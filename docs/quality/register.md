@@ -231,7 +231,7 @@ D5 counts observed runtime entities, not deduplicated business applications. R11
 - Independent review found a credential echo before title truncation, missing Home fallback with absent RPC and a synchronous publisher test that could stall requests. Retests confirmed the revised marker handling, the configured link with absent and null RPC, and nonblocking single-use result tickets. A failing connection endpoint left transfers usable. Conservative masking may suppress benign titles. No live credentials or external publisher were used.
 - Local unittest discovery: 115 cases, 11 platform skips. Standalone, prototype assembly and component browser runs passed after preserving the historical prototype wording. Recheck live authentication, framing, publisher behaviour, permissions, persistence and integrated exposure during V2/V3. No production acceptance.
 
-## Batch 3 · D6, D7, R16, R17 and pending DA
+## Batch 3 · D6, D7, R16, R17 and DA
 
 The standalone review distinguishes runtime failures from missing health
 checks and treats an exited container with a healthy record as conflicting.
@@ -242,7 +242,7 @@ tests cover denied metadata, escaped names, reserved space, stale identities
 and overlapping views. Linux CI additionally exercises descriptor reads
 against a temporary local directory and lock exclusion with a simulated hang.
 
-### Extended Batch 3 · DA remains open
+### Extended Batch 3 · DA passed on 2026-12-26
 
 The approved reviewer reproduced lost static companion mounts, false
 recovery after losing unit evidence and conflicting health absent from
@@ -259,11 +259,14 @@ Unit-file enumeration previously failed despite successful native listing.
 The revised collector filters locally. The independent Docker comparison
 had assumed a health field on unchecked containers. It now compares the
 optional field and runtime state by identity. A private replay of the native
-distribution matched and a missing record produced a difference. Re-run
-both corrected paths on the host before DA. Require complete share discovery,
-matching expected mount state, complete Docker inventory and zero identity,
-state or health differences. Investigate changes between samples before
-concluding a discrepancy. Keep host-specific evidence outside the repository.
+distribution matched and a missing record produced a difference.
+The owner's follow-up host run returned complete share discovery without
+diagnostics. Mount and automount state agreed with the on-demand policy.
+Docker inventory matched by identity, lifecycle and optional health result
+with zero differences. The checker identifies the collector revision
+a731d27. The subsequent UI changes through 2a1e708 left its modules intact.
+This closes discovery acceptance for the sampled host. Keep host-specific
+evidence outside the repository.
 
 Browser fixtures cover missing application checks, a native-only service,
 inactive jobs, conflicts, failed units, stopped containers and partial

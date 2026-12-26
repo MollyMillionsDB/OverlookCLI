@@ -368,7 +368,7 @@ See the quality register. Retain the saved visual route and deferred scope.
 ## Extended Batch 3 · discovery acceptance
 
 D6, D7 and R16 include cross-provider operational assessment, explicit
-coverage detail and local filtering of mount unit file states. The owner
-provided native evidence. Complete DA only after rechecking the corrected
-collector and Docker comparison on the host. Keep Batch 4, deployment
-and the experience phase behind their existing gates.
+coverage detail and local filtering of mount unit file states. The host recheck
+passed on 2026-12-26. DA and Batch 3 are complete. See the quality register
+for scope and limitations. Batch 4 awaits explicit owner approval.
+Deployment and the experience phase retain their separate gates.
