@@ -256,3 +256,30 @@ distinct identities are attempted per cycle. Alias rows reuse a reading
 for the same device, source and root. Different exports are never summed.
 Discard old measurements on identity loss. No host configuration changes,
 notification delivery or new dependencies on installed software.
+
+## Operational assessment in Ridge
+
+Home, Overview and Monitoring share one interpretation of service evidence.
+Count runtime identities by kind and name. Exclude timers and duplicate
+routes. A host service and container may implement the same application.
+This is a runtime inventory, not an application count. Keep inactive jobs
+and intentionally stopped processes in other states unless independent
+failure evidence exists. Running counts require current running evidence
+without a contrary result. Surface failed, dead, restarting, unhealthy
+and conflicting observations. Keep mount incidents, monitor freshness
+and recorded job outcomes visible independently of this count.
+
+Coverage retains provider details. A missing application check alone is
+not an incident. A listening socket, lifetime restart count or running
+process cannot establish application responsiveness. No new endpoint
+probes. Never count an expired result as current. A partial composite
+sample may contribute one provider's records only if its completeness
+flag and count agree with the available rows. Suppress overall totals
+when evidence cannot support them.
+
+Enumerate loaded mount units with full names. Read installed unit file
+states without a server-side state filter, then select enabled and
+runtime-enabled files locally. A generated-only host is valid. Pair
+automounts with static companion mounts. Preserve diagnostics if the
+unit list fails. A failed unit cannot become ready solely through loss
+of unit metadata.

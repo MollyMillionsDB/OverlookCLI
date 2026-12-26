@@ -242,9 +242,30 @@ tests cover denied metadata, escaped names, reserved space, stale identities
 and overlapping views. Linux CI additionally exercises descriptor reads
 against a temporary local directory and lock exclusion with a simulated hang.
 
-DA is not signed off. Independently compare actual native unit states,
-identity sets, mounts, flags, health ages and storage values. Verify that
-service coverage reflects the intended managed scope. Compare previously
-attached targets only. Do not trigger an idle mount or simulate failure on
-a production server. Host-side access and additional reviewers require the
-appropriate owner decision. No live NFS or notification claim.
+### Extended Batch 3 · DA remains open
+
+The approved reviewer reproduced lost static companion mounts, false
+recovery after losing unit evidence and conflicting health absent from
+Attention. Corrections landed before the operational assessment extension.
+The prior review does not certify the later changes.
+
+Owner-supplied native results confirmed service and timer inventory parity,
+NFS source, read-only flag and exact capacity bytes for the attached
+share. An obsolete export was intentionally removed. The installed
+monitor reported a fresh healthy observation with a plausible age.
+This does not test outage recovery or notification delivery.
+
+Unit-file enumeration previously failed despite successful native listing.
+The revised collector filters locally. The independent Docker comparison
+had assumed a health field on unchecked containers. It now compares the
+optional field and runtime state by identity. A private replay of the native
+distribution matched and a missing record produced a difference. Re-run
+both corrected paths on the host before DA. Require complete share discovery,
+matching expected mount state, complete Docker inventory and zero identity,
+state or health differences. Investigate changes between samples before
+concluding a discrepancy. Keep host-specific evidence outside the repository.
+
+Browser fixtures cover missing application checks, a native-only service,
+inactive jobs, conflicts, failed units, stopped containers and partial
+provider counts. A synthetic pass establishes presentation and reasoning
+over the supplied evidence only. Retain the live and independent gates.

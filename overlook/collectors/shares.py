@@ -47,12 +47,20 @@ def declarations(raw):
 def units(session):
     # Inspect loaded mounts and explicitly enabled units. Never export options or What.
     names = set()
-    for command, args in (("list-units", ("--all",)), ("list-unit-files", ("--state=enabled,enabled-runtime",))):
-        raw = session.run("systemctl", command, "--type=mount,automount", "--plain",
+    for command, args in (("list-units", ("--all", "--plain")), ("list-unit-files", ())):
+        raw = session.run("systemctl", command, "--type=mount,automount", "--full",
                           "--no-pager", "--no-legend", *args)
         for line in raw.splitlines():
             if line.strip():
-                name = line.split()[0]
+                fields = line.split()
+                # Filter locally. An empty set of enabled files is normal on
+                # hosts where every NFS unit is generated from fstab.
+                if command == "list-unit-files":
+                    if len(fields) < 2:
+                        raise ValueError()
+                    if fields[1] not in ("enabled", "enabled-runtime"):
+                        continue
+                name = fields[0]
                 if not re.fullmatch(r"[a-zA-Z0-9_:.\\-]{1,250}\.(auto)?mount", name):
                     raise ValueError()
                 names.add(name)

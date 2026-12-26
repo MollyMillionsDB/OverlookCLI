@@ -364,3 +364,11 @@ is reconciled independently of app links. D6, D7, R16 and R17 have functional
 implementation and synthetic evidence. DA remains open for independent and
 native reconciliation before closeout. No installation or live changes.
 See the quality register. Retain the saved visual route and deferred scope.
+
+## Extended Batch 3 · discovery acceptance
+
+D6, D7 and R16 include cross-provider operational assessment, explicit
+coverage detail and local filtering of mount unit file states. The owner
+provided native evidence. Complete DA only after rechecking the corrected
+collector and Docker comparison on the host. Keep Batch 4, deployment
+and the experience phase behind their existing gates.

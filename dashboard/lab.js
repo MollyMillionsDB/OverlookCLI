@@ -157,8 +157,9 @@ function alerts(d){
     if(!failures.has(key))failures.set(key,(collision?'Container '+c.name:c.name)+' · '+c.assessment)
   }
   for(const r of serviceEvidence(d).rows){
-    if(r.result==='Conflicting results'||r.result==='unhealthy')
-      failures.set(r.id,(r.kind==='container'?'Container ':'')+r.name+' · '+r.result)
+    if((r.incident&&!failures.has(r.id))||r.result==='Conflicting results')
+      failures.set(r.id,(r.kind==='container'?'Container ':'')+r.name+' · '+r.operation)
+    if(!r.current&&failures.has(r.id))failures.set(r.id,'Last report · '+failures.get(r.id))
   }
   return [...failures.values(),...list]
 }
@@ -174,7 +175,11 @@ function serviceEvidence(d){
     for(const result of [row.health,row.assessment])
       if(['healthy','unhealthy','starting'].includes(result))item.health.add(result)
     if(row.healthcheck)item.check=row.healthcheck
-    if(row.state||row.substate)item.status.add(row.state||row.substate)
+    const state=row.state||(kind==='unit'?row.assessment:null)||row.substate
+    if(state)item.status.add(state)
+    if(row.substate)item.substate=row.substate
+    if(row.last_result)item.last=row.last_result
+    if(row.state==='failed')item.failure='failed'
     if(['failed','dead','restarting','not_running','paused','removing'].includes(row.assessment))item.failure=row.assessment
     if(kind==='container'&&['exited','dead','restarting','paused','removing','created'].includes(row.state))item.failure=row.state
   }
@@ -191,21 +196,58 @@ function serviceEvidence(d){
   }
   const rows=[...found.values()]
   const now=Date.now()/1000
-  const current=source=>source?.status==='ok'&&(!d.live||
+  const timely=source=>source&&(!d.live||
     Number.isFinite(source.at)&&Number.isFinite(source.ttl)&&source.at<=now&&now-source.at<=source.ttl)
-  const fresh=mode!=='Stale'&&current(d.coverage.checks)&&
-    (!d.docker.length||(!d.live&&!d.coverage.docker)||current(d.coverage.docker))
+  const meta=d.checks.find(c=>c.kind==='coverage')
+  const source=d.coverage.checks
+  // A partial check collection may have lost just one provider. Only
+  // trust the other when its completeness flag and row count both agree.
+  const usable=(provider,kind)=>mode!=='Stale'&&timely(source)&&
+    meta?.[provider+'_complete']!==false&&(source.status==='ok'||
+    (source.status==='partial'&&meta?.[provider+'_complete']===true&&
+     meta[provider+'_count']===d.checks.filter(row=>row.kind===kind).length))
+  const native=usable('systemd','unit')
+  const containers=usable('docker','container')&&
+    ((!d.live&&!d.coverage.docker)||(timely(d.coverage.docker)&&d.coverage.docker.status==='ok'))
+  const fresh=native&&(!d.docker.length&&!rows.some(r=>r.kind==='container')||containers)
   for(const r of rows){
-    r.result=r.health.size>1||r.failure&&r.health.has('healthy')?'Conflicting results':r.health.size?[...r.health][0]:
+    r.current=r.kind==='unit'?native:containers
+    r.result=r.status.size>1||r.health.size>1||r.failure&&r.health.has('healthy')?'Conflicting results':r.health.size?[...r.health][0]:
       r.kind==='unit'?'Runtime evidence only':({absent:'No check configured',disabled:'Check disabled',configured:'Awaiting result'})[r.check]||'No check result'
-    r.checked=fresh&&!r.failure&&r.health.size===1&&['healthy','unhealthy'].includes(r.result)
+    const state=[...r.status][0]
+    r.incident=r.result==='Conflicting results'||r.result==='unhealthy'||['dead','restarting','failed'].includes(r.failure)
+    r.running=!r.incident&&r.current&&(state==='running'||state==='active'&&r.substate==='running')
+    r.operation=r.result==='Conflicting results'?r.result:r.result==='unhealthy'?'unhealthy':
+      r.incident?r.failure:r.running?'Running':state==='active'&&r.substate==='exited'?'Active · exited':
+      state==='inactive'?'Inactive':state?state[0].toUpperCase()+state.slice(1):'Unknown'
+    r.checked=r.current&&!r.failure&&r.health.size===1&&['healthy','unhealthy'].includes(r.result)
   }
-  return {rows,unlinked,fresh,checked:rows.filter(r=>r.checked)}
+  const running=rows.filter(r=>r.running),incidents=rows.filter(r=>r.incident&&r.current)
+  const other=rows.filter(r=>r.current&&!r.running&&!r.incident)
+  const unknown=rows.filter(r=>!r.current||r.operation==='Unknown'||r.operation==='Unavailable')
+  const complete=fresh&&rows.length>0&&!unknown.length
+  const summary=!rows.length?'No service evidence':!fresh||unknown.length?'Service evidence incomplete':
+    incidents.length?incidents.length+' service issue'+(incidents.length===1?'':'s'):
+    running.length===rows.length?running.length+' running':running.length+' running · '+other.length+' other states'
+  return {rows,unlinked,fresh,complete,running,incidents,other,summary,checked:rows.filter(r=>r.checked)}
 }
-function serviceSummary(p,scope){
+function serviceSummary(p,scope,details=false){
+  if(!details){
+    const group=groupBox(p,'Service operations','Host services and containers are counted separately. Running describes the process. Application checks are listed under Coverage.')
+    line(group,'Current observations',scope.summary)
+    for(const [label,items] of [['Needs attention',scope.incidents],['Running',scope.running],['Other states',scope.other],['Last reported',scope.rows.filter(r=>!r.current)]]){
+      if(!items.length)continue
+      const list=section(group,label,items.length,label==='Needs attention')
+      for(const r of items)detail(list,r.name+' · '+r.operation,{
+        Source:r.kind==='unit'?'Host service':'Container',Runtime:[...r.status].join(', ')||'Unknown',
+        'Last result':r.last||'Not supplied','Application check':r.result})
+    }
+    button(group,'See service coverage',()=>window.ridgeJump('Coverage'))
+    return
+  }
   const {rows,unlinked,checked,fresh}=scope
   const group=groupBox(p,'Service coverage','Each observed container or host service counts once. Multiple addresses do not add services. A running process does not confirm that an app responds.')
-  line(group,'Services with a usable health result',!rows.length?'No runtime inventory':fresh?checked.length+' of '+rows.length:'Unknown')
+  line(group,'Services with a usable health result',!rows.length?'No runtime inventory':checked.length+' of '+rows.length+(fresh?'':' · partial'))
   for(const [key,name] of [['checks','Service checks'],['docker','Container inventory']]){
     const src=data.coverage[key]
     if(!src)continue
@@ -228,15 +270,15 @@ function serviceSummary(p,scope){
 function overview(p){
   const g=box(p,'grid overview-grid'),issues=alerts(data),h=data.history.at(-1),cs=containersOf(data)
   const headline=box(p,'summary-line')
-  el(headline,'strong',issues.length?issues.length+' requiring attention':'No issues reported',issues.length?'warn':'accent')
+  const ops=standalone?serviceEvidence(data):null
+  el(headline,'strong',issues.length?issues.length+' requiring attention':ops?.summary||'No issues reported',issues.length||ops&&(!ops.complete)?'warn':'accent')
   if(issues.length)button(headline,'Inspect',()=>{if(window.ridgeJump)return window.ridgeJump('Attention');current='Attention';render()})
   p.insertBefore(headline,g)
   const checked=cs.filter(r=>['healthy','unhealthy','starting'].includes(r.health||r.assessment))
   if(standalone){
-    const scope=serviceEvidence(data)
-    stat(g,'Services with health results',scope.rows.length&&scope.fresh?scope.checked.length+' of '+scope.rows.length:'Unknown')
-    stat(g,'Checks passed',scope.checked.length?scope.checked.filter(r=>r.result==='healthy').length+' of '+scope.checked.length:'—')
-    button(p,'See service coverage',()=>window.ridgeJump('Coverage'))
+    stat(g,'Running services',ops.complete?String(ops.running.length):'—')
+    stat(g,'Service issues',ops.complete?String(ops.incidents.length):'—')
+    button(p,'See service operations',()=>window.ridgeJump('Monitoring'))
   }else{
   stat(g,'Passed container checks',checked.length?checked.filter(r=>(r.health||r.assessment)==='healthy').length+' of '+checked.length:'—')
   if(cs.length)stat(g,'Containers reporting health',checked.length+' of '+cs.length,100*checked.length/cs.length)
@@ -439,7 +481,7 @@ function groupBox(parent,title,copy){
 }
 function healthText(c){
   if(c.assessment!=='running_unchecked')return (c.assessment||c.state||'Unknown').replaceAll('_',' ')
-  return ({absent:'No Docker check configured',disabled:'Docker check disabled',configured:'Check configured · no result yet'})[c.healthcheck]||'Running · no health result supplied by Docker'
+  return c.state==='running'||c.assessment==='running_unchecked'?'Running':'Unknown'
 }
 function mounts(root){
   let p=groupBox(root,'Filesystem capacity','Local root filesystem (/). Application paths and virtual views do not add capacity.')
@@ -508,7 +550,7 @@ function monitoring(root){
   let p=groupBox(root,'Requires attention')
   const problems=alerts(data).filter(t=>!t.startsWith('Source · ')&&!t.startsWith('KB · '))
   if(problems.length)displayIssues(p,problems)
-  else el(p,'p','No issues reported in the available evidence.')
+  else el(p,'p','No incidents reported in the available evidence.')
   if(standalone)serviceSummary(root,serviceEvidence(data))
   else{
   p=groupBox(root,'Application health','Docker health results describe containers. A running process alone cannot confirm application health.')
@@ -567,7 +609,7 @@ function monitoring(root){
 
 }
 function coverage(p){
-  if(standalone){serviceSummary(p,serviceEvidence(data));networkStorage(p,true)}
+  if(standalone){serviceSummary(p,serviceEvidence(data),true);networkStorage(p,true)}
   const all=containersOf(data),links=imported?data.sources?.services||[]:config
   const proxy=data.sources?.proxy
   if(proxy){

@@ -248,7 +248,7 @@ function banner(heading){
   const first=issues[0]||'',subject=first.split(' · ')[0]
   const job=data.jobs?.find(j=>j.failed_jobs?.includes(subject))
   const title=job?subject.replace(/\.service$/,'')+' · last run failed':first
-  const label=mode==='Stale'?'Current state unknown':!issues.length?'No reported issues':title.slice(0,60)+(title.length>60?'…':'')+(issues.length>1?' +'+(issues.length-1):'')
+  const label=mode==='Stale'?'Current state unknown':!issues.length?(standalone?serviceEvidence(data).summary:'No reported issues'):title.slice(0,60)+(title.length>60?'…':'')+(issues.length>1?' +'+(issues.length-1):'')
   button(heading,label+' ↗',()=>jump(issues.length?'Attention':'Overview'),issues.length?'review':'quiet')
 }
 function downloads(p){

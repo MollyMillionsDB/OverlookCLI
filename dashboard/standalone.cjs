@@ -99,8 +99,40 @@ const {pathToFileURL}=require('node:url')
   await hit('Discard changes')
   await cinema.waitFor()
   await hit('Infrastructure')
+  if(process.env.CAPTURE)await p.screenshot({path:'overview3.png'})
   await hit('Monitoring')
-  await p.getByText('Service coverage',{exact:true}).waitFor()
+  await p.getByText('Service operations',{exact:true}).waitFor()
+  assert.doesNotMatch(await p.locator('#stage').innerText(),/Services with a usable health result/)
+  if(process.env.CAPTURE)await p.screenshot({path:'operations.png'})
+  const partial=await p.evaluate(()=>{
+    const d={checks:[{kind:'coverage',docker_complete:true,docker_count:1,systemd_complete:false},
+      {kind:'container',name:'app',state:'running',assessment:'running_unchecked'}],
+      docker:[{name:'app',state:'running'}],coverage:{checks:{status:'partial'},docker:{status:'ok'}}}
+    const s=serviceEvidence(d)
+    d.checks[0].docker_count=2
+    return [s.running.length,s.complete,serviceEvidence(d).running.length]
+  })
+  assert.deepEqual(partial,[1,false,0])
+  const scenarios=await p.evaluate(()=>{
+    const ok={status:'ok'},base={docker:[],checks:[],monitors:[],coverage:{checks:ok,docker:ok}}
+    const all=Array.from({length:14},(_,i)=>({name:'app'+i,state:'running',...(i<3?{health:'healthy'}:{healthcheck:'absent'})}))
+    const unit={name:'host.service',kind:'unit',assessment:'active',substate:'running'}
+    const view=d=>{
+      const sample={...base,...d},s=serviceEvidence(sample)
+      return [s.running.length,s.other.length,s.incidents.length,s.checked.length,alerts(sample).length,s.summary]
+    }
+    return [view({docker:all}),view({checks:[unit]}),
+      view({checks:[unit,{...unit,name:'job.service',assessment:'inactive',substate:'dead'},
+        {...unit,name:'failed.service',assessment:'failed',substate:'failed'}]}),
+      view({docker:[{name:'bad',state:'dead'},{name:'stopped',state:'exited'}]}),
+      view({checks:[unit],docker:all,coverage:{checks:ok,docker:{status:'partial'}}}),
+      view({}),view({docker:[{name:'x',state:'running'}],checks:[{name:'x',kind:'container',state:'paused'}]})]
+  })
+  assert.deepEqual(scenarios,[
+    [14,0,0,3,0,'14 running'],[1,0,0,0,0,'1 running'],
+    [1,1,1,0,1,'1 service issue'],[0,1,1,0,1,'1 service issue'],
+    [1,0,0,0,1,'Service evidence incomplete'],[0,0,0,0,0,'No service evidence'],
+    [0,0,1,0,1,'1 service issue']])
   await hit('Coverage')
   if(process.env.CAPTURE)await p.screenshot({path:'coverage.png'})
   const identity=await p.evaluate(()=>{

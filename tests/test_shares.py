@@ -43,6 +43,23 @@ class Shares(unittest.TestCase):
         self.assertEqual(self.collect(FSTAB.replace("/archive",r"/a\040b"))[0]["target"],"/a b")
         self.assertEqual(self.collect(FSTAB.replace("server:", "CANARY@server:"))[0]["state"],"unknown")
 
+    def test_unfiltered_unit_files(self):
+        session = Mock()
+        session.run.side_effect = [
+            "archive.mount loaded active mounted Archive\n",
+            "archive.mount generated -\nother.mount disabled disabled\n"
+            "data.mount enabled-runtime -\n",
+            "Id=archive.mount\nType=nfs\nWhere=/archive\nActiveState=active\n\n"
+            "Id=data.mount\nType=nfs\nWhat=server:/data\nWhere=/data\n"
+            "ActiveState=inactive\nUnitFileState=enabled-runtime\n"]
+        records = sh.units(session)
+        self.assertEqual(set(records), {"archive.mount","data.mount"})
+        self.assertFalse(any(arg.startswith("--state") for arg in session.run.call_args_list[1].args))
+        self.assertEqual(self.collect("", [], records)[0]["state"], "missing")
+        session.run.side_effect = ["", "broken.mount\n"]
+        with self.assertRaises(ValueError):
+            sh.units(session)
+
     def test_native(self):
         session = Mock()
         session.run.side_effect = ["archive.mount loaded failed failed description\n",
