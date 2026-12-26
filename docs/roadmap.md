@@ -370,5 +370,24 @@ See the quality register. Retain the saved visual route and deferred scope.
 D6, D7 and R16 include cross-provider operational assessment, explicit
 coverage detail and local filtering of mount unit file states. The host recheck
 passed on 2026-12-26. DA and Batch 3 are complete. See the quality register
-for scope and limitations. Batch 4 awaits explicit owner approval.
+for scope and limitations. Batch 4 subsequently received owner approval.
 Deployment and the experience phase retain their separate gates.
+
+## Batch 4 of 4 · functional baseline closed, 2026-12-26
+
+R13 and R15 were exercised on the built review. See the quality register
+for the task identity correction, independent retest and remaining holds.
+Keep the existing tracker as a historical dependency record. R13 retains
+physical touch and interaction review. R15 passed its functional cases
+and remains linked to R13 until that gate is reconciled. R19 and VA are
+still required, followed by V1, V2, V3 and SHIP. All post-release items
+remain deferred. No release or installation has been authorized.
+
+The [saved experience route](ridge-experience-route.md) has been reread.
+D7 and discovery acceptance are resolved for the sampled host. The owner
+requested a fresh Gantt for the next phase. Carry forward unresolved
+criteria rather than duplicating the completed functional work. First
+compare focused layout and interaction options in an isolated Home trial.
+Preserve the landscape, clock, capacity panel, draft recovery, per-widget
+identity and server-side contracts. Review the proposed Product Experience
+and Component Experience streams with the owner before activating them.

@@ -332,7 +332,15 @@ function homeWidgets(grid){
   const board=box(grid,'spread')
   const cols=['workcol','feedcol','ops'].map(c=>box(board,c))
   let from=null
+  let prior=editing?structuredClone(next):null
+  function remember(){
+    if(!editing||JSON.stringify(next)===JSON.stringify(prior))return
+    layoutDraft.undo.push(prior)
+    if(layoutDraft.undo.length>32)layoutDraft.undo.shift()
+    prior=structuredClone(next)
+  }
   function redraw(key){
+    remember()
     render()
     const focus=[...home.querySelectorAll('[data-widget]')].find(x=>x.dataset.widget===key)
     ;(focus?.querySelector('button')||home.querySelector('.layoutTools button'))?.focus({preventScroll:true})
@@ -352,6 +360,7 @@ function homeWidgets(grid){
     button(menu,'Add widget',()=>{
       const kind=type.value
       const w={id:crypto.randomUUID(),kind,col:kind==='tasks'?0:kind==='news'?1:2,list:'',limit:5}
+      if(kind==='tasks')w.list=localLists.groups()[0]?.id||''
       if(kind==='subscription')Object.assign(w,{list:subscriptions.all()[0].id,title:'',include:'',exclude:'',col:1})
       if(!['tasks','subscription'].includes(kind)&&layout.some(x=>x.kind===kind)){
         message('This source already has a widget.');return
@@ -359,6 +368,21 @@ function homeWidgets(grid){
       next.hidden=(next.hidden||[]).filter(k=>k!==kind)
       layout.push(w);redraw(w.id)
     }).disabled=layout.length>=24
+    const undo=button(menu,'Undo change',()=>{
+      if(!layoutDraft.undo.length)return
+      layoutDraft.next=layoutDraft.undo.pop()
+      render()
+      home.querySelector('.layoutTools button:not(:disabled)')?.focus({preventScroll:true})
+      message('Last layout change undone')
+    })
+    undo.disabled=!layoutDraft.undo.length
+    // Treat one text editing session as one undo step.
+    board.addEventListener('change',e=>{
+      if(e.target.matches('input'))remember()
+    })
+    board.addEventListener('input',e=>{
+      if(e.target.matches('input'))undo.disabled=false
+    })
     button(menu,'Reset layout',()=>{next.layout=standardLayout();redraw()})
     button(menu,'Cancel',()=>{destination=null;finishDraft('Layout unchanged')})
     el(menu,'small','Drag a heading or use the move buttons. Removing a widget keeps its data.')
@@ -368,7 +392,7 @@ function homeWidgets(grid){
     button(menu,'Edit Home',()=>{
       if(localLists.pending()||!ready)return
       const before={...structuredClone(prefs),layout:structuredClone(layout)}
-      layoutDraft={before,next:structuredClone(before)}
+      layoutDraft={before,next:structuredClone(before),undo:[]}
       window.ridgeEditing=true;redraw()
     }).disabled=!ready
   }
@@ -401,8 +425,13 @@ function homeWidgets(grid){
         if(w.kind==='subscription')subscriptions.controls(controls,w,redraw)
         if(w.kind==='tasks'){
           const pick=el(controls,'select');pick.ariaLabel='Widget list'
-          for(const [i,g] of localLists.groups().entries())el(pick,'option',g.name).value=i?g.id:''
-          pick.value=w.list
+          const groups=localLists.groups()
+          if(w.list&&!groups.some(g=>g.id===w.list)){
+            const missing=el(pick,'option','List unavailable · Choose another')
+            missing.value=w.list;missing.disabled=true
+          }
+          for(const g of groups)el(pick,'option',g.name).value=g.id
+          pick.value=w.list||groups[0]?.id||''
           pick.onchange=()=>{w.list=pick.value;redraw(w.id)}
           select(controls,'Task limit',['3','5','8'],v=>{w.limit=Number(v);redraw(w.id)}).value=String(w.limit)
         }

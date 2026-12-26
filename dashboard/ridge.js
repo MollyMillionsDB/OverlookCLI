@@ -162,6 +162,13 @@ function scopedControls(p,next,before){
     const payload=structuredClone(prefs)
     const y=window.scrollY
     for(const id of chosen){transferScope(payload,next,id);ids.delete(id)}
+    if(save&&chosen.includes('layout')){
+      // Resolve old default-list placeholders only when saving the edited layout.
+      const first=localLists.groups()[0]
+      if(first)for(const widget of payload.layout||[]){
+        if(widget.kind==='tasks'&&!widget.list)widget.list=first.id
+      }
+    }
     if(save){
       if(!ready)return
       saving=true;p.inert=true

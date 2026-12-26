@@ -272,3 +272,34 @@ Browser fixtures cover missing application checks, a native-only service,
 inactive jobs, conflicts, failed units, stopped containers and partial
 provider counts. A synthetic pass establishes presentation and reasoning
 over the supplied evidence only. Retain the live and independent gates.
+
+## Batch 4 · functional closeout, 2026-12-26
+
+This checkpoint supersedes earlier baseline holds only for the evidence
+listed here and in the preceding batch records. It does not certify release.
+
+- R13 / QA-06. The independent Edge review exercised pointer movement,
+  keyboard shortcut movement and undo, cancellation and reset. Edit Home
+  now retains up to 32 layout changes for undo within the current draft.
+  Cancel discards the entire draft. Browser touch emulation exercised add,
+  undo and cancel at 375 CSS pixels. The banner remains separate. Retain
+  physical touch, visible drag reflow and the unified editor for Experience.
+- R15. The reviewer found that selecting the first list stored an empty
+  reference. Replacing the list set could silently display another list.
+  Explicit selections and new widgets use list IDs. When saving a changed
+  layout, legacy default references resolve to the first available ID.
+  Unsaved legacy defaults still follow the first list until then. An absent
+  explicit ID stays unavailable until reassigned. Independent retest passed
+  first and nonfirst loss, reassignment, sibling isolation, rename, cancel
+  and sequential undo. Simulated server reload tested the saved reference.
+  R15's functional cases pass. Its tracker status still depends on R13.
+- Regression scope includes the Python fixtures and the rebuilt standalone,
+  prototype and component browser runs. Reviewed rendered Home and editing.
+  The isolated review resets on reload. It cannot establish multi-device
+  persistence, private feed availability or production readiness.
+
+R19 remains an owner decision after the new interaction trial. Carry VA,
+V1 through V3 and SHIP into planning with their original criteria. Retain
+production and live integration holds including the client fallback,
+permissions, external sources, operational safety and recovery. No new
+real host observation or deployment in this batch.
