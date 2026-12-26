@@ -109,9 +109,10 @@ const {pathToFileURL}=require('node:url')
         {name:'b',kind:'container',assessment:'healthy'}],coverage:{checks:{status:'ok'}},
       sources:{services:[['A','','https://a.invalid','a'],['A','','https://b.invalid','a'],['C','','https://c.invalid','']]}}
     const s=serviceEvidence(d)
-    return [s.rows.map(r=>r.id),s.checked.map(r=>r.id),s.rows[0].routes.size,s.unlinked.size,s.rows[1].result]
+    return [s.rows.map(r=>r.id),s.checked.map(r=>r.id),s.rows[0].routes.size,s.unlinked.size,s.rows[1].result,
+      alerts({...d,monitors:[]}).filter(x=>x.includes('Container b'))]
   })
-  assert.deepEqual(identity,[['container:a','container:b','unit:a.service'],['container:a'],2,1,'Conflicting results'])
+  assert.deepEqual(identity,[['container:a','container:b','unit:a.service'],['container:a'],2,1,'Conflicting results',['Container b · Conflicting results']])
   const observations=await p.evaluate(()=>{
     const at=Math.floor(Date.now()/1000),ok={status:'ok',at,ttl:60}
     const sample={live:true,docker:[{name:'worker',health:'healthy'}],checks:[],

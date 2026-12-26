@@ -56,6 +56,8 @@ def units(session):
                 if not re.fullmatch(r"[a-zA-Z0-9_:.\\-]{1,250}\.(auto)?mount", name):
                     raise ValueError()
                 names.add(name)
+    # An enabled automount can own a static, currently unloaded mount.
+    names.update({n[:-10]+".mount" for n in names if n.endswith(".automount")})
     if len(names) > 512:
         raise ValueError()
     props = "Id,ActiveState,Where,What,Type,UnitFileState"
@@ -97,6 +99,11 @@ def shares(session, scope):
         if (unit.get("Type") not in NFS and not (unit.get("Type") in ("", "auto", None)
                 and source(unit.get("What", "")))) or not valid(path) or name != mount_unit(path):
             continue
+        auto = records.get(name[:-6]+".automount", {})
+        if (auto.get("UnitFileState") in ("enabled", "enabled-runtime") or
+                auto.get("ActiveState") in ("active", "failed")):
+            declared.setdefault(path, ("on-demand", source(unit.get("What", ""))))
+            targets.add(path)
         if unit.get("ActiveState") == "failed" or unit.get("UnitFileState") in ("enabled", "enabled-runtime"):
             targets.add(path)
         if unit.get("UnitFileState") in ("enabled", "enabled-runtime"):
@@ -135,6 +142,8 @@ def shares(session, scope):
             state = "different"
         elif mount.get("ActiveState") in ("activating", "deactivating"):
             state = "changing"
+        elif policy == "on-demand" and any(e["target"] == "mount units" for e in errors):
+            state = "unknown"
         elif policy == "on-demand":
             state = "idle" if layers or auto.get("ActiveState") == "active" else "automount-off"
         elif policy == "required":

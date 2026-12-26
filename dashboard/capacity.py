@@ -101,7 +101,7 @@ class Sampler:
             path = row["target"]
             prior = self.previous.get(path)
             if prior and (row["state"] in ("unknown", "changing") or
-                          (partial and row["state"] == "mounted" and row["policy"] == "observed")):
+                          (partial and row["state"] not in ("failed", "missing", "different", "automount-off"))):
                 row["prior"] = prior
                 retained[path] = prior
             if row["state"] in ("missing", "failed", "different", "automount-off"):

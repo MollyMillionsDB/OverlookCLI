@@ -58,6 +58,32 @@ class Shares(unittest.TestCase):
         units["archive.automount"] = dict(ActiveState="failed")
         self.assertEqual(self.collect(FSTAB, [AUTO], units)[0]["state"],"failed")
 
+    def test_static_companion_without_fstab(self):
+        for state, expected in (("failed", "failed"), ("active", "idle"), ("inactive", "automount-off")):
+            session = Mock()
+            session.run.side_effect = ["", "archive.automount enabled enabled\n",
+                "Id=archive.automount\nActiveState="+state+"\nUnitFileState=enabled\n\n"
+                "Id=archive.mount\nType=nfs4\nWhere=/archive\nWhat=server:/export\n"
+                "ActiveState=inactive\nUnitFileState=static\n"]
+            records = sh.units(session)
+            self.assertIn("archive.mount", session.run.call_args.args)
+            self.assertEqual(self.collect("", [], records)[0]["state"], expected)
+            records["archive.mount"]["Type"] = "ext4"
+            self.assertEqual(self.collect("", [], records), [])
+
+    def test_unit_gap_does_not_clear_incident(self):
+        worker = cap.Sampler(Path("."))
+        with patch.object(sh, "read", return_value=FSTAB.replace("defaults", "x-systemd.automount")), \
+                patch.object(sh, "host_table", return_value=[AUTO]), \
+                patch.object(sh, "units", side_effect=[{"archive.mount":{"ActiveState":"failed"}},
+                                                       PermissionError(), {}]):
+            self.assertEqual(worker.sample()["rows"][0]["state"], "failed")
+            row = worker.sample()["rows"][0]
+            self.assertEqual((row["state"], row["prior"]), ("unknown", "failed"))
+            recovered = worker.sample()["rows"][0]
+            self.assertEqual(recovered["state"], "idle")
+            self.assertNotIn("prior", recovered)
+
     def test_denied(self):
         with patch.object(sh, "read", return_value=FSTAB), patch.object(sh, "units", return_value={}), \
                 patch.object(sh, "host_table", side_effect=PermissionError("CANARY")):

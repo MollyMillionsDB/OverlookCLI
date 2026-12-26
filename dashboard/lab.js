@@ -156,6 +156,10 @@ function alerts(d){
     const collision=c.kind==='container'&&d.checks.some(x=>x.kind==='unit'&&x.name===c.name)
     if(!failures.has(key))failures.set(key,(collision?'Container '+c.name:c.name)+' · '+c.assessment)
   }
+  for(const r of serviceEvidence(d).rows){
+    if(r.result==='Conflicting results'||r.result==='unhealthy')
+      failures.set(r.id,(r.kind==='container'?'Container ':'')+r.name+' · '+r.result)
+  }
   return [...failures.values(),...list]
 }
 // Identity is scoped to the runtime. Names and routes alone cannot join runtimes.
