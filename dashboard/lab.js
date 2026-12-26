@@ -295,8 +295,9 @@ function overview(p){
 function displayIssues(p,issues){
   for(const t of issues){
     const failure=/ · (failed|unhealthy|dead|recorded|restarting|overdue|scheduler inactive)|last unhealthy/.test(t)
-    const parts=t.split(' · '),card=box(p,(failure?'bad':'warn')+' note')
-    el(card,'strong',failure?'Problem · '+parts[0]:parts[0]==='Source'?'Source · '+parts[1]:'Review · '+parts[0])
+    const historical=t.startsWith('Last report · ')
+    const parts=t.replace(/^Last report · /,'').split(' · '),card=box(p,(failure&&!historical?'bad':'warn')+' note')
+    el(card,'strong',historical?'Last report · '+parts[0]:failure?'Problem · '+parts[0]:parts[0]==='Source'?'Source · '+parts[1]:'Review · '+parts[0])
     const job=data.jobs?.find(j=>j.failed_jobs?.includes(parts[0]))
     const result=job?.results?.[parts[0]]||data.checks.find(c=>c.kind==='unit'&&c.name===parts[0])?.last_result
     if(window.ridgeJump&&parts[0].startsWith('/'))button(card,'Inspect storage',()=>window.ridgeJump('Storage'))
