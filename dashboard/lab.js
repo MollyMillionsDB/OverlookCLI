@@ -481,7 +481,8 @@ function groupBox(parent,title,copy){
 }
 function healthText(c){
   if(c.assessment!=='running_unchecked')return (c.assessment||c.state||'Unknown').replaceAll('_',' ')
-  return c.state==='running'||c.assessment==='running_unchecked'?'Running':'Unknown'
+  if(standalone)return 'Running'
+  return ({absent:'No Docker check configured',disabled:'Docker check disabled',configured:'Check configured · no result yet'})[c.healthcheck]||'Running · no health result supplied by Docker'
 }
 function mounts(root){
   let p=groupBox(root,'Filesystem capacity','Local root filesystem (/). Application paths and virtual views do not add capacity.')
