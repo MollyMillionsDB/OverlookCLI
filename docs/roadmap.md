@@ -1,6 +1,8 @@
 # Development roadmap
 
-[Current Ridge 1.0 scope and dependencies](#ridge-10-plan) supersede earlier release sequencing. Earlier decisions remain for traceability.
+Start with the [Ridge planning agreement](ridge-planning.md) for active
+work. The [functional baseline](#ridge-10-plan) and earlier decisions
+remain for traceability. The functional Gantt was archived on 2026-12-27.
 
 Finite development project; execution in numbered order. Historical Phase 0
 and Phase 1A–1E references in earlier evidence correspond to steps 1 and 2.
@@ -253,7 +255,7 @@ The research has been incorporated for planning. No acceptance status changes.
 
 ### Sequence and acceptance
 
-Use the existing Overlook-Project-Tracker.xlsx. Tasks names exact dependencies,
+Historical workbook Overlook-Project-Tracker.xlsx. Tasks names exact dependencies,
 Outcomes defines closure and Project Plan groups parallel work. Stages are
 dependency depth, not estimates. Counts stop at SHIP. DA and PA reviews began
 on the prototype but their new prerequisites must finish before sign-off.

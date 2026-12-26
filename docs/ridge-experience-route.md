@@ -1,5 +1,9 @@
 # Ridge experience route — saved planning checkpoint
 
+2026-12-27 · [Planning is active](ridge-planning.md). The functional
+baseline and D7 are complete. The new agreement supersedes the earlier
+sequencing and tracker instructions below. Implementation remains parked.
+
 2026-12-25 · Candidate direction agreed for preservation; **parked, not active implementation scope**.
 Baseline: assembly/ridge-autonomous at da578e234e4d9a07d5b214d358307b9cc7c53982.
 Resume only after the remaining functional work has been reconciled and the owner asks to load this route. Review it against the then-current build and roadmap before adding or splitting workstreams.
