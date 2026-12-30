@@ -1,6 +1,6 @@
 # Ridge 1.0 planning agreement
 
-Agreed 2026-12-27. Current work is **step 2, define the product**.
+Agreed 2026-12-27. Current work is **step 3, define the workstreams**.
 Planning is active. Experience implementation, release and deployment
 each need separate owner decisions. Update this status as decisions are made.
 
@@ -11,11 +11,8 @@ each need separate owner decisions. Update this status as decisions are made.
    Preserve it unchanged alongside the functional checkpoint b50afac.
    Its 55 release rows include 47 completed, two in progress and six
    unstarted. Ten additional post-release rows stay parked.
-2. **Current. Define Ridge 1.0.** Agree who uses Ridge, when they reach
-   for it, what they must understand or finish and when they should leave
-   for another tool. Describe ordinary use and failure behaviour. Record
-   observable success criteria, typical devices and explicit exclusions.
-3. **Define the workstreams.** Product Experience owns shared identity,
+2. **Done. Define Ridge 1.0.** See the approved [product specification](ridge-product-specification.md).
+3. **Current. Define the workstreams.** Product Experience owns shared identity,
    responsive layout, navigation and behaviour. Component Experience
    owns complete journeys on individual surfaces. Give each outcome one
    owner and record dependencies. The [saved route](ridge-experience-route.md)

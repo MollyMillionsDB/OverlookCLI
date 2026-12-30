@@ -1,5 +1,7 @@
 # Ridge experience route — saved planning checkpoint
 
+2026-12-30: The [product specification](ridge-product-specification.md) is authoritative. Step 3 defines workstreams against it; earlier candidates are not additional requirements.
+
 2026-12-27 · [Planning is active](ridge-planning.md). The functional
 baseline and D7 are complete. The new agreement supersedes the earlier
 sequencing and tracker instructions below. Implementation remains parked.

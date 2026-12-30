@@ -5,6 +5,7 @@ code, docs, CI and fixtures generic. Never commit real reports, deployment
 profiles, credentials, private paths or host identifiers.
 
 For Ridge planning or changes, first read the [current planning agreement](docs/ridge-planning.md).
+Read the [authoritative product specification](docs/ridge-product-specification.md) before Ridge design or planning.
 Check the active step and scope before scheduling work. The functional
 Gantt is historical. Keep the next plan in Git and derive the visual Gantt
 from it. Routine work within approved scope needs no new planning cycle.

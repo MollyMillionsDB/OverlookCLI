@@ -1,5 +1,7 @@
 # Development roadmap
 
+2026-12-30: Step 2 complete. The [Ridge product specification](ridge-product-specification.md) governs the next phase. Step 3 workstream definition is active; implementation remains parked.
+
 Start with the [Ridge planning agreement](ridge-planning.md) for active
 work. The [functional baseline](#ridge-10-plan) and earlier decisions
 remain for traceability. The functional Gantt was archived on 2026-12-27.
