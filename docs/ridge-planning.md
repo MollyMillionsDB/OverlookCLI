@@ -17,6 +17,8 @@ each need separate owner decisions. Update this status as decisions are made.
    owns complete journeys on individual surfaces. Give each outcome one
    owner and record dependencies. The [saved route](ridge-experience-route.md)
    supplies candidates. Do not turn each control into an epic.
+   See the [workstream agreement](ridge-workstreams.md): Product Experience
+   agreed 2027-01-01; Component Experience definition is the active discussion.
 4. **Check feasibility.** Compare the baseline with representative real
    data in an approved read-only review before locking the design. Keep
    private evidence out of Git. Identify assumptions, costs and limits.
